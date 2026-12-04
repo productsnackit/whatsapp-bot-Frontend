@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef, lazy, Suspense, useDeferredValue } from "react";
+import { startSparkles } from "./barbieSparkles.js";
 import axios from "axios";
 import { io } from "socket.io-client";
 import MobileChat, { Avatar } from "./MobileChat.jsx";
@@ -274,7 +275,11 @@ export default function App() {
   // Pages that stay loaded in the background refresh only while they're the page on screen.
   useEffect(() => { document.body.dataset.view = view; }, [view]);
   // Mihika Dey gets her own pink (Barbie) dashboard; colours in styles.css under .theme-barbie.
-  useEffect(() => { document.documentElement.classList.toggle("theme-barbie", /mihika/i.test(currentUserName || "")); }, [currentUserName]);
+  useEffect(() => {
+    const pink = /mihika/i.test(currentUserName || "");
+    document.documentElement.classList.toggle("theme-barbie", pink);
+    return pink ? startSparkles() : undefined; // sparkles and butterflies follow her mouse
+  }, [currentUserName]);
   // Like app tabs: once opened, these pages stay loaded (hidden) so going back is instant;
   // they keep refreshing themselves. Forgotten when a different login is used.
   const [keptPages, setKeptPages] = useState({ token, pages: [] });
