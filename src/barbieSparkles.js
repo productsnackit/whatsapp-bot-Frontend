@@ -1,5 +1,5 @@
 /* Mihika's pink dashboard: sparkles, hearts and butterflies follow the mouse (started from App.jsx
-   with the pink theme). Mouse only, never blocks clicks, off when the device asks for less motion. */
+   with the pink theme), each lasting about 3 seconds. Mouse only, never blocks clicks, off when the device asks for less motion. */
 const SHAPES = ["✨", "🦋", "💖", "✨", "🌸", "✨", "💕"];
 
 export function startSparkles() {
@@ -15,11 +15,11 @@ export function startSparkles() {
     spark.textContent = SHAPES[Math.floor(Math.random() * SHAPES.length)];
     spark.style.left = `${event.clientX}px`;
     spark.style.top = `${event.clientY}px`;
-    spark.style.setProperty("--dx", `${Math.round(Math.random() * 50 - 25)}px`);
-    spark.style.setProperty("--dy", `${Math.round(-20 - Math.random() * 40)}px`);
+    spark.style.setProperty("--dx", `${Math.round(Math.random() * 80 - 40)}px`);
+    spark.style.setProperty("--dy", `${Math.round(-40 - Math.random() * 70)}px`);
     spark.style.fontSize = `${10 + Math.round(Math.random() * 10)}px`;
     document.body.appendChild(spark);
-    setTimeout(() => spark.remove(), 1000);
+    setTimeout(() => spark.remove(), 3000);
   };
   window.addEventListener("pointermove", onMove, { passive: true });
   return () => {
