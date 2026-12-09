@@ -163,7 +163,11 @@ export default function NutanixDashboard({ token, onExpired }) {
   const s = data?.summary?.[period];
   const hasStrip = Boolean(data?.range.last);
   // Only month totals in these dates (Sales By Machine): show the months.
-  const noDays = !(data?.daily || []).some((d) => d.total) && (data?.monthly || []).some((m) => m.total);
+  // Only month totals in these dates (the monthly PDFs, no day-by-day log): show the months.
+  const noDays = !(data?.daily || []).some((d) => d.total) && Boolean(data?.totals_periods?.length || data?.product_periods?.length);
+  // Dates after the last uploaded day (e.g. Today before today's log is uploaded).
+  const uploadedTo = [data?.range.last, data?.range.totals_last].filter(Boolean).sort().pop();
+  const notYet = data && uploadedTo && data.range.to > uploadedTo ? { all: data.range.from > uploadedTo, upTo: uploadedTo } : null;
   const chartView = noDays ? "month" : chartBy;
   const gridView = noDays ? "month" : gridBy;
   const totalsNote = data?.totals_periods?.length ? `Includes month totals from the Sales By Machine report (${data.totals_periods.map((p) => (p.from.slice(0, 7) === p.to.slice(0, 7) && p.from.endsWith("-01") ? monthLabel(p.from.slice(0, 7)) : `${dateLabel(p.from)} – ${dateLabel(p.to)}`)).join(", ")}), with no day-by-day split.` : "";
@@ -265,13 +269,23 @@ export default function NutanixDashboard({ token, onExpired }) {
 
       {error && <div className="nx-alert is-error">{error}</div>}
       {notice && <div className="nx-alert">{notice}</div>}
+      {notYet && <div className="nx-alert is-wait">
+        <span>⏳ {notYet.all ? <>Nothing uploaded for {data.range.from === data.range.to ? dateLabel(data.range.from) : "these dates"} yet.</> : <>Some of these dates aren’t uploaded yet.</>} Sales are uploaded up to <b>{dateLabel(notYet.upTo)}</b>. Upload the Wendor Transactions Log that covers {data.range.from === data.range.to && data.range.to === istToday() ? "today" : "these dates"} to see them.</span>
+        {notYet.all && <button type="button" className="nx-alert-btn" onClick={() => { setCustom({ from: notYet.upTo, to: notYet.upTo }); setPreset("custom"); }}>Show {dateLabel(notYet.upTo)}</button>}
+      </div>}
       {data && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. Upload a Wendor report from the scheduled report email (the Transactions Log CSV for day-by-day and hourly figures, and the Sales By Machine / Sales By Product PDFs) with <b>⬆ Upload Wendor report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
 
       <section className="nx-card nx-strip">
         <div className="nx-pills">
           {[["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]].map(([v, l]) => <button key={v} type="button" className={period === v ? "is-on" : ""} onClick={() => setPeriod(v)}>{l}</button>)}
         </div>
-        <span className="nx-strip-title">📊 {period === "daily" ? "Yesterday's" : period === "weekly" ? "Last 7 days'" : "Last 30 days'"} summary:</span>
+        <span className="nx-strip-title">📊 {(() => {
+          // Up to yesterday when it's uploaded; otherwise name the last uploaded day.
+          const fresh = s?.to === addDays(istToday(), -1);
+          if (period === "daily") return fresh ? "Yesterday's" : `${s?.to ? shortDay(s.to) : "Latest day"}`;
+          const word = period === "weekly" ? "7 days" : "30 days";
+          return fresh ? `Last ${word}'` : `${word} to ${s?.to ? shortDay(s.to) : "—"}`;
+        })()} summary:</span>
         {!hasStrip ? <span className="nx-muted">Comes from the day-by-day (transactions) report, once it is uploaded.</span> : <>
         <span>Sales <b>{inr(s?.sales)}</b></span>
         {s?.change != null && <span className={`nx-chip ${s.change >= 0 ? "is-up" : "is-down"}`}>{s.change >= 0 ? "↗" : "↘"} {s.change >= 0 ? "+" : ""}{s.change}%</span>}

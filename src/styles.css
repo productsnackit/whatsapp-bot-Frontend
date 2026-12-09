@@ -6612,3 +6612,24 @@ html.theme-barbie .lc-head, html.theme-barbie .lc-avatar, html.theme-barbie .lt-
 .nxa-rest { font-weight: 500; color: #efe6cf; letter-spacing: 0.24em; font-size: 0.82em; }
 @media (max-width: 600px) { .nxa-mark { width: 40px; height: 40px; border-radius: 12px; } .nxa-mark img { width: 26px !important; height: 26px !important; } .nxa-snackit { font-size: 1.3em; } }
 .nxa-login-card .nxa-rest { display: block; margin-top: 6px; }
+
+/* Nutanix: "not uploaded yet" notice */
+.nx-alert.is-wait { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; border-color: rgba(242, 201, 76, 0.45); }
+.nx-alert-btn { border: 0; border-radius: 999px; background: linear-gradient(135deg, #fbe08a, #f2c94c 45%, #b8901f); color: #0a0a0b; font: inherit; font-weight: 700; font-size: 13px; padding: 8px 16px; cursor: pointer; white-space: nowrap; }
+
+/* Nutanix: Snackit branding, stronger */
+.nxa-bar { padding: 16px 28px; background: linear-gradient(90deg, rgba(242, 201, 76, 0.1), rgba(10, 10, 11, 0.94) 38%), rgba(10, 10, 11, 0.94); }
+.nxa-bar-brand { gap: 18px; }
+.nxa-mark { width: 66px; height: 66px; border-radius: 18px; border: 1.5px solid #f2c94c; animation: nxa-glow 3.2s ease-in-out infinite; }
+.nxa-mark img { width: 44px !important; height: 44px !important; filter: drop-shadow(0 0 8px rgba(242, 201, 76, 0.7)); }
+.nxa-mark.is-big { width: 104px; height: 104px; border-radius: 26px; }
+.nxa-mark.is-big img { width: 70px !important; height: 70px !important; }
+.nxa-bar-brand h1 { font-size: 15px; line-height: 1.1; }
+.nxa-snackit { font-size: 2.05em; font-weight: 900; letter-spacing: 0.2em; background: linear-gradient(110deg, #b8901f 0%, #f2c94c 25%, #fff6d1 45%, #f2c94c 60%, #b8901f 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 14px rgba(242, 201, 76, 0.55)); animation: nxa-shine 4.5s linear infinite; vertical-align: -0.12em; }
+.nxa-rest { font-size: 0.95em; font-weight: 600; letter-spacing: 0.3em; color: #f6ecd0; }
+.nxa-login-card h1 { font-size: 18px; }
+.nxa-login-card .nxa-snackit { font-size: 2.3em; }
+@keyframes nxa-shine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@keyframes nxa-glow { 0%, 100% { box-shadow: 0 0 0 3px rgba(242, 201, 76, 0.1), 0 0 18px rgba(242, 201, 76, 0.35); } 50% { box-shadow: 0 0 0 4px rgba(242, 201, 76, 0.18), 0 0 34px rgba(242, 201, 76, 0.65); } }
+@media (prefers-reduced-motion: reduce) { .nxa-snackit, .nxa-mark { animation: none; } }
+@media (max-width: 600px) { .nxa-bar { padding: 10px 14px; } .nxa-mark { width: 46px; height: 46px; border-radius: 13px; } .nxa-mark img { width: 30px !important; height: 30px !important; } .nxa-bar-brand h1 { font-size: 11px; } .nxa-snackit { font-size: 1.9em; } .nxa-bar-brand p { display: none; } }
