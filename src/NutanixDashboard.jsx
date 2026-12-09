@@ -12,6 +12,7 @@ const BLUE = "#f2c94c";
 const LIGHT = "#8a7440";
 const SNACK = "#efe6cf";
 const FAIL = "#4a4438";
+const COMBO = "#8a7440";
 const PRESETS = [["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 days"], ["9d", "Last 9 days"], ["month", "This month"], ["last", "Last month"], ["30d", "Last 30 days"], ["custom", "Custom"]];
 
 const istToday = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -40,7 +41,8 @@ const hourLabel = (h) => {
   const name = (x) => `${((x + 11) % 12) + 1} ${x < 12 || x === 24 ? "AM" : "PM"}`;
   return `${name(h)}–${name(h + 1)}`.replace(/ AM–(\d+) AM/, "–$1 AM").replace(/ PM–(\d+) PM/, "–$1 PM");
 };
-const KIND = { beverage: "Beverages", snack: "Snacks" };
+const KIND = { beverage: "Beverages", snack: "Snacks", combo: "Combo & others" };
+const TYPE = { beverage: "Beverage", snack: "Snack", combo: "Combo / other" };
 
 function Icon({ kind }) {
   const paths = {
@@ -83,8 +85,9 @@ function TopTable({ title, columns, rows, empty, more, onMore, showing }) {
 
 export default function NutanixDashboard({ token, onExpired }) {
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
-  const [preset, setPreset] = useState("9d");
-  const [custom, setCustom] = useState(() => rangeFor("9d", istToday()));
+  // Last month first: the monthly reports (Sales By Machine) cover whole months.
+  const [preset, setPreset] = useState("last");
+  const [custom, setCustom] = useState(() => rangeFor("last", istToday()));
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -127,7 +130,10 @@ export default function NutanixDashboard({ token, onExpired }) {
           reader.readAsDataURL(file);
         });
         const result = (await API.post("/nutanix/upload", { file: { name: file.name, data: data64 } }, { headers })).data;
-        done.push(`${file.name}: ${result.day_from === result.day_to ? dateLabel(result.day_from) : `${dateLabel(result.day_from)} – ${dateLabel(result.day_to)}`}, ${num(result.sold)} items sold, ${num(result.failed)} failed, ${result.machines} machines`);
+        const when = result.day_from === result.day_to ? dateLabel(result.day_from) : `${dateLabel(result.day_from)} – ${dateLabel(result.day_to)}`;
+        done.push(result.report === "sales_by_machine"
+          ? `Sales By Machine, ${when}: ${inr(result.sales)} · ${num(result.sold)} items · ${result.machines} machines`
+          : `${file.name}: ${when}, ${num(result.sold)} items sold, ${num(result.failed)} failed, ${result.machines} machines`);
       }
       setNotice(`✅ Uploaded. ${done.join(" · ")}`);
       load();
@@ -141,7 +147,13 @@ export default function NutanixDashboard({ token, onExpired }) {
 
   const t = data?.totals;
   const s = data?.summary?.[period];
-  const chartRows = chartBy === "day"
+  const hasStrip = Boolean(data?.range.last);
+  // Only month totals in these dates (Sales By Machine): show the months.
+  const noDays = !(data?.daily || []).some((d) => d.total) && (data?.monthly || []).some((m) => m.total);
+  const chartView = noDays ? "month" : chartBy;
+  const gridView = noDays ? "month" : gridBy;
+  const totalsNote = data?.totals_periods?.length ? `Includes month totals from the Sales By Machine report (${data.totals_periods.map((p) => (p.from.slice(0, 7) === p.to.slice(0, 7) && p.from.endsWith("-01") ? monthLabel(p.from.slice(0, 7)) : `${dateLabel(p.from)} – ${dateLabel(p.to)}`)).join(", ")}), with no day-by-day split.` : "";
+  const chartRows = chartView === "day"
     ? (data?.daily || []).map((d) => ({ ...d, key: d.date, label: dateLabel(d.date), tick: d.date }))
     : (data?.monthly || []).map((m) => ({ ...m, key: m.month, label: monthLabel(m.month), tick: monthLabel(m.month) }));
   const tooManyLabels = chartRows.length > (typeof window !== "undefined" && window.innerWidth < 700 ? 0 : 16);
@@ -153,11 +165,21 @@ export default function NutanixDashboard({ token, onExpired }) {
   const failOrders = t?.failed || 0;
   const perf = [{ name: "Fail", value: failOrders, fill: FAIL }, { name: "Success", value: okOrders, fill: BLUE }];
   const kinds = data?.kinds;
-  const kindTotal = (kinds?.beverage.sales || 0) + (kinds?.snack.sales || 0);
-  const kindPie = kinds ? [{ name: "Beverages", value: kinds.beverage.sales, fill: BLUE }, { name: "Snacks", value: kinds.snack.sales, fill: SNACK }] : [];
-  const gridCols = gridBy === "day" ? (data?.daily || []).map((d) => d.date) : (data?.monthly || []).map((m) => m.month);
-  const gridRows = machines.filter((m) => gridCols.some((c) => (gridBy === "day" ? m.days : m.months)[c]));
-  const gridMax = Math.max(1, ...gridRows.flatMap((m) => gridCols.map((c) => (gridBy === "day" ? m.days : m.months)[c] || 0)));
+  const kindKeys = ["beverage", "snack", ...(kinds?.combo?.sales ? ["combo"] : [])];
+  const kindColor = { beverage: BLUE, snack: SNACK, combo: COMBO };
+  const kindTotal = kindKeys.reduce((sum, k) => sum + (kinds?.[k]?.sales || 0), 0);
+  const kindPie = kinds ? kindKeys.map((k) => ({ name: KIND[k], value: kinds[k].sales, fill: kindColor[k] })) : [];
+  const gridCols = gridView === "day" ? (data?.daily || []).map((d) => d.date) : (data?.monthly || []).map((m) => m.month);
+  const gridRows = machines.filter((m) => gridCols.some((c) => (gridView === "day" ? m.days : m.months)[c]));
+  const gridMax = Math.max(1, ...gridRows.flatMap((m) => gridCols.map((c) => (gridView === "day" ? m.days : m.months)[c] || 0)));
+  const sold = machines.filter((m) => m.sales || m.units);
+  const soldMax = Math.max(1, ...sold.map((m) => m.sales));
+  const sum = (key) => sold.reduce((x, m) => x + (Number(m[key]) || 0), 0);
+  // Cash columns only when something was paid in cash in these dates.
+  const anyCash = sold.some((m) => m.cash || m.cash_qty);
+  const setType = async (id, kind) => {
+    try { await API.patch(`/nutanix/machines/${id}`, { kind }, { headers }); load(); } catch { setError("Could not save the machine type"); }
+  };
   const pct = (part, whole) => (whole ? `${((part / whole) * 100).toFixed(2)}%` : "0%");
 
   const productColumns = [
@@ -185,19 +207,20 @@ export default function NutanixDashboard({ token, onExpired }) {
           </span>}
           <button type="button" className="nx-icon-btn" title="Refresh" onClick={load} disabled={loading}>⟳</button>
           <button type="button" className="nx-upload" onClick={() => fileInput.current?.click()} disabled={uploading}>{uploading ? "Reading…" : "⬆ Upload Wendor report"}</button>
-          <input ref={fileInput} type="file" accept=".xlsx,.xls,.csv" multiple hidden onChange={(e) => upload([...e.target.files])} />
+          <input ref={fileInput} type="file" accept=".pdf,.xlsx,.xls,.csv" multiple hidden onChange={(e) => upload([...e.target.files])} />
         </div>
       </div>
 
       {error && <div className="nx-alert is-error">{error}</div>}
       {notice && <div className="nx-alert">{notice}</div>}
-      {data && !data.range.last && <div className="nx-alert">No sales yet. Upload the Wendor transactions report (Excel or CSV from the scheduled report email) with <b>⬆ Upload Wendor report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
+      {data && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. Upload a Wendor report from the scheduled report email (Sales By Machine PDF / Excel, or the transactions Excel) with <b>⬆ Upload Wendor report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
 
       <section className="nx-card nx-strip">
         <div className="nx-pills">
           {[["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]].map(([v, l]) => <button key={v} type="button" className={period === v ? "is-on" : ""} onClick={() => setPeriod(v)}>{l}</button>)}
         </div>
         <span className="nx-strip-title">📊 {period === "daily" ? "Yesterday's" : period === "weekly" ? "Last 7 days'" : "Last 30 days'"} summary:</span>
+        {!hasStrip ? <span className="nx-muted">Comes from the day-by-day (transactions) report, once it is uploaded.</span> : <>
         <span>Sales <b>{inr(s?.sales)}</b></span>
         {s?.change != null && <span className={`nx-chip ${s.change >= 0 ? "is-up" : "is-down"}`}>{s.change >= 0 ? "↗" : "↘"} {s.change >= 0 ? "+" : ""}{s.change}%</span>}
         <span className="nx-sep">Txns <b>{num(s?.orders)}</b></span>
@@ -205,6 +228,7 @@ export default function NutanixDashboard({ token, onExpired }) {
         <span className="nx-sep">Machine: <b className="nx-green">{s?.machine ? `${s.machine.id}` : "—"}</b>{s?.machine && <small> {s.machine.name} ({num(s.machine.orders)})</small>}</span>
         <span className="nx-sep">Product: <b className="nx-green">{s?.product?.name || "—"}</b>{s?.product && <small> ({num(s.product.qty)})</small>}</span>
         <span className="nx-sep">🕑 Peak: <b className="nx-green">{hourLabel(s?.peak_hour)}</b></span>
+        </>}
       </section>
 
       <div className="nx-kpis">
@@ -213,13 +237,13 @@ export default function NutanixDashboard({ token, onExpired }) {
           <div className="nx-kpi-main"><strong>{inr(t?.sales, 2)}</strong><span>Sales</span></div>
           <div className="nx-kpi-side">
             <strong>{inr(t?.avg_product, 2)}</strong><span>Avg product value</span>
-            <strong>{inr(t?.avg_order, 2)}</strong><span>Avg order value</span>
+            <strong>{t?.orders ? inr(t.avg_order, 2) : "—"}</strong><span>Avg order value</span>
           </div>
         </section>
         <section className="nx-card nx-kpi">
           <span className="nx-kpi-icon"><Icon kind="machine" /></span>
           <div className="nx-kpi-main"><strong>{num(t?.machines)}</strong><span>Total Machines</span></div>
-          <div className="nx-kpi-side"><strong>{num(t?.units)}</strong><span>Items sold</span><strong>{num(t?.orders)}</strong><span>Orders</span></div>
+          <div className="nx-kpi-side"><strong>{num(t?.units)}</strong><span>Items sold</span><strong>{t?.orders ? num(t.orders) : "—"}</strong><span>Orders</span></div>
         </section>
         <section className="nx-card nx-kpi">
           <span className="nx-kpi-icon"><Icon kind="machine" /></span>
@@ -232,8 +256,8 @@ export default function NutanixDashboard({ token, onExpired }) {
         <header className="nx-card-head">
           <h3>Sales Performance</h3>
           <div className="nx-pills is-small">
-            <button type="button" className={chartBy === "day" ? "is-on" : ""} onClick={() => setChartBy("day")}>Date wise</button>
-            <button type="button" className={chartBy === "month" ? "is-on" : ""} onClick={() => setChartBy("month")}>Monthly</button>
+            <button type="button" className={chartView === "day" ? "is-on" : ""} onClick={() => setChartBy("day")} disabled={noDays} title={noDays ? "No day-by-day sales in these dates" : ""}>Date wise</button>
+            <button type="button" className={chartView === "month" ? "is-on" : ""} onClick={() => setChartBy("month")}>Monthly</button>
           </div>
         </header>
         <div className="nx-chart">
@@ -251,7 +275,59 @@ export default function NutanixDashboard({ token, onExpired }) {
             </BarChart>
           </ResponsiveContainer>
         </div>
-        {chartBy === "month" && <p className="nx-note">The 12 months up to {data ? dateLabel(data.range.to) : "…"}.</p>}
+        {chartView === "month" && <p className="nx-note">The 12 months up to {data ? dateLabel(data.range.to) : "…"}.</p>}
+        {totalsNote && <p className="nx-note">{totalsNote}</p>}
+      </section>
+
+      <section className="nx-card">
+        <header className="nx-card-head"><h3>Sales by Machine <small>{!anyCash && sold.length ? "all cashless · " : ""}{data ? (data.range.from === data.range.to ? dateLabel(data.range.from) : `${dateLabel(data.range.from)} – ${dateLabel(data.range.to)}`) : ""}</small></h3></header>
+        <div className="nx-table-wrap is-wide">
+          <table className="nx-table nx-sbm">
+            <thead>
+              <tr>
+                <th>#</th><th>Machine ID</th><th>Machine Name</th><th>Type</th><th>Location</th><th>Supervisor</th>
+                <th className="is-num">Quantity</th>{anyCash && <><th className="is-num">Cash Qty</th><th className="is-num">Cashless Qty</th></>}
+                <th className="is-num">Total Sales(₹)</th>{anyCash && <><th className="is-num">Cash Sales</th><th className="is-num">Cashless Sales</th></>}<th>Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sold.length ? sold.map((m, i) => (
+                <tr key={m.id}>
+                  <td className="nx-rank">{i + 1}</td>
+                  <td><b className="nx-gold">{m.id}</b></td>
+                  <td className="nx-sbm-name">{m.name}</td>
+                  <td>
+                    <select className={`nx-type is-${m.kind || "none"}`} value={m.kind || ""} onChange={(e) => setType(m.id, e.target.value)} title={m.kind_set ? "Set by hand" : "From the machine's name"}>
+                      {!m.kind && <option value="">Not set</option>}
+                      {Object.entries(TYPE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                  </td>
+                  <td>{m.location || (/pune/i.test(m.name) ? "Pune" : "—")}</td>
+                  <td>{m.supervisor || "—"}</td>
+                  <td className="is-num">{num(m.units)}</td>
+                  {anyCash && <><td className="is-num">{num(m.cash_qty)}</td>
+                  <td className="is-num">{num(m.cashless_qty)}</td></>}
+                  <td className="is-num"><b>{num(Math.round(m.sales))}</b></td>
+                  {anyCash && <><td className="is-num">{num(Math.round(m.cash))}</td>
+                  <td className="is-num">{num(Math.round(m.cashless))}</td></>}
+                  <td className="nx-share"><span className="nx-share-bar"><i style={{ width: `${Math.max(2, (m.sales / soldMax) * 100)}%` }} /></span><small>{pct(m.sales, t?.sales || 0)}</small></td>
+                </tr>
+              )) : <tr><td colSpan={anyCash ? 13 : 9} className="nx-empty">No sales in these dates</td></tr>}
+            </tbody>
+            {sold.length > 0 && <tfoot>
+              <tr>
+                <td /><td colSpan={5}><b>All {sold.length} machines</b></td>
+                <td className="is-num"><b>{num(sum("units"))}</b></td>
+                {anyCash && <><td className="is-num"><b>{num(sum("cash_qty"))}</b></td>
+                <td className="is-num"><b>{num(sum("cashless_qty"))}</b></td></>}
+                <td className="is-num"><b>{num(Math.round(sum("sales")))}</b></td>
+                {anyCash && <><td className="is-num"><b>{num(Math.round(sum("cash")))}</b></td>
+                <td className="is-num"><b>{num(Math.round(sum("cashless")))}</b></td></>}
+                <td />
+              </tr>
+            </tfoot>}
+          </table>
+        </div>
       </section>
 
       <div className="nx-row">
@@ -268,13 +344,14 @@ export default function NutanixDashboard({ token, onExpired }) {
           title="Top Selling Products"
           columns={productColumns}
           rows={more.products ? products : products.slice(0, 5)}
-          empty="No sales in these dates"
+          empty={t?.sales ? "Product sales come from the transactions report" : "No sales in these dates"}
           more={products.length > 5 ? "View More Products" : ""}
           showing={more.products}
           onMore={() => setMore((m) => ({ ...m, products: !m.products }))}
         />
         <section className="nx-card">
           <header className="nx-card-head"><h3>Machine Performance</h3></header>
+          {okOrders + failOrders === 0 ? <p className="nx-empty-card">Successful and failed vends come from the transactions report.</p> : <>
           <ResponsiveContainer width="100%" height={330}>
             <PieChart>
               <Legend verticalAlign="top" iconType="rect" wrapperStyle={{ fontSize: 13 }} />
@@ -291,6 +368,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             </PieChart>
           </ResponsiveContainer>
           <p className="nx-note">{num(okOrders)} orders vended · {num(failOrders)} failed</p>
+          </>}
         </section>
       </div>
 
@@ -306,20 +384,20 @@ export default function NutanixDashboard({ token, onExpired }) {
             </PieChart>
           </ResponsiveContainer>
           <div className="nx-kinds">
-            {["beverage", "snack"].map((k) => (
+            {kindKeys.map((k) => (
               <div key={k} className="nx-kind">
-                <i style={{ background: k === "beverage" ? BLUE : SNACK }} />
-                <div><b>{KIND[k]}</b><span>{inr(kinds?.[k].sales, 2)} · {pct(kinds?.[k].sales || 0, kindTotal)}</span><small>{num(kinds?.[k].units)} items · {num(kinds?.[k].products)} products</small></div>
+                <i style={{ background: kindColor[k] }} />
+                <div><b>{KIND[k]}</b><span>{inr(kinds?.[k].sales, 2)} · {pct(kinds?.[k].sales || 0, kindTotal)}</span><small>{num(kinds?.[k].units)} items{kinds?.[k].products ? ` · ${num(kinds[k].products)} products` : ""}</small></div>
               </div>
             ))}
           </div>
-          <p className="nx-note">From the machine's name (“Beverage Machine” / “Snack Machine”).</p>
+          <p className="nx-note">By machine type: from its name (“Beverage Machine”, “Snack Machine”, CVM, SVM), or set in Sales by Machine.</p>
         </section>
         <TopTable
           title="Top Selling Beverages"
           columns={productColumns}
           rows={more.beverage ? beverages : beverages.slice(0, 5)}
-          empty="No beverages sold in these dates"
+          empty={t?.sales ? "Product sales come from the transactions report" : "No beverages sold in these dates"}
           more={beverages.length > 5 ? "View More Beverages" : ""}
           showing={more.beverage}
           onMore={() => setMore((m) => ({ ...m, beverage: !m.beverage }))}
@@ -328,7 +406,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           title="Top Selling Snacks"
           columns={productColumns}
           rows={more.snack ? snacks : snacks.slice(0, 5)}
-          empty="No snacks sold in these dates"
+          empty={t?.sales ? "Product sales come from the transactions report" : "No snacks sold in these dates"}
           more={snacks.length > 5 ? "View More Snacks" : ""}
           showing={more.snack}
           onMore={() => setMore((m) => ({ ...m, snack: !m.snack }))}
@@ -337,10 +415,10 @@ export default function NutanixDashboard({ token, onExpired }) {
 
       <section className="nx-card">
         <header className="nx-card-head">
-          <h3>Machines {gridBy === "day" ? "date wise" : "month wise"} <small>Revenue (₹)</small></h3>
+          <h3>Machines {gridView === "day" ? "date wise" : "month wise"} <small>Revenue (₹)</small></h3>
           <div className="nx-pills is-small">
-            <button type="button" className={gridBy === "day" ? "is-on" : ""} onClick={() => setGridBy("day")}>Date wise</button>
-            <button type="button" className={gridBy === "month" ? "is-on" : ""} onClick={() => setGridBy("month")}>Monthly</button>
+            <button type="button" className={gridView === "day" ? "is-on" : ""} onClick={() => setGridBy("day")} disabled={noDays}>Date wise</button>
+            <button type="button" className={gridView === "month" ? "is-on" : ""} onClick={() => setGridBy("month")}>Monthly</button>
           </div>
         </header>
         <div className="nx-table-wrap is-wide">
@@ -348,20 +426,20 @@ export default function NutanixDashboard({ token, onExpired }) {
             <thead>
               <tr>
                 <th className="nx-sticky">Machine</th>
-                {gridCols.map((c) => <th key={c} className="is-num">{gridBy === "day" ? shortDay(c) : monthLabel(c)}</th>)}
+                {gridCols.map((c) => <th key={c} className="is-num">{gridView === "day" ? shortDay(c) : monthLabel(c)}</th>)}
                 <th className="is-num">Total</th>
               </tr>
             </thead>
             <tbody>
               {gridRows.length ? gridRows.map((m) => {
-                const values = gridBy === "day" ? m.days : m.months;
+                const values = gridView === "day" ? m.days : m.months;
                 const total = gridCols.reduce((sum, c) => sum + (values[c] || 0), 0);
                 return (
                   <tr key={m.id}>
                     <td className="nx-sticky"><b>{m.id}</b><small>{m.name}</small></td>
                     {gridCols.map((c) => {
                       const v = values[c] || 0;
-                      return <td key={c} className="is-num" style={v ? { background: `rgba(242,201,76,${0.04 + 0.3 * (v / gridMax)})` } : undefined} title={`${m.name} · ${gridBy === "day" ? dateLabel(c) : monthLabel(c)}: ${inr(v, 2)}`}>{v ? num(Math.round(v)) : "–"}</td>;
+                      return <td key={c} className="is-num" style={v ? { background: `rgba(242,201,76,${0.04 + 0.3 * (v / gridMax)})` } : undefined} title={`${m.name} · ${gridView === "day" ? dateLabel(c) : monthLabel(c)}: ${inr(v, 2)}`}>{v ? num(Math.round(v)) : "–"}</td>;
                     })}
                     <td className="is-num"><b>{num(Math.round(total))}</b></td>
                   </tr>
@@ -371,8 +449,8 @@ export default function NutanixDashboard({ token, onExpired }) {
             {gridRows.length > 0 && <tfoot>
               <tr>
                 <td className="nx-sticky"><b>All machines</b></td>
-                {gridCols.map((c) => <td key={c} className="is-num"><b>{num(Math.round(gridRows.reduce((sum, m) => sum + ((gridBy === "day" ? m.days : m.months)[c] || 0), 0)))}</b></td>)}
-                <td className="is-num"><b>{num(Math.round(gridRows.reduce((sum, m) => sum + gridCols.reduce((x, c) => x + ((gridBy === "day" ? m.days : m.months)[c] || 0), 0), 0)))}</b></td>
+                {gridCols.map((c) => <td key={c} className="is-num"><b>{num(Math.round(gridRows.reduce((sum, m) => sum + ((gridView === "day" ? m.days : m.months)[c] || 0), 0)))}</b></td>)}
+                <td className="is-num"><b>{num(Math.round(gridRows.reduce((sum, m) => sum + gridCols.reduce((x, c) => x + ((gridView === "day" ? m.days : m.months)[c] || 0), 0), 0)))}</b></td>
               </tr>
             </tfoot>}
           </table>
@@ -380,8 +458,9 @@ export default function NutanixDashboard({ token, onExpired }) {
       </section>
 
       {data?.uploads?.length > 0 && <p className="nx-uploads">
-        Last upload: {data.uploads[0].file_name || "report"} ({data.uploads[0].day_from === data.uploads[0].day_to ? dateLabel(data.uploads[0].day_from) : `${dateLabel(data.uploads[0].day_from)} – ${dateLabel(data.uploads[0].day_to)}`}) by {data.uploads[0].uploaded_by || "—"}, {new Date(data.uploads[0].uploaded_at).toLocaleString("en-IN")}
-        {data.range.last && <> · Sales up to {dateLabel(data.range.last)}</>}
+        Last upload: {data.uploads[0].report === "sales_by_machine" ? "Sales By Machine" : "Transactions"} · {data.uploads[0].file_name || "report"} ({data.uploads[0].day_from === data.uploads[0].day_to ? dateLabel(data.uploads[0].day_from) : `${dateLabel(data.uploads[0].day_from)} – ${dateLabel(data.uploads[0].day_to)}`}) by {data.uploads[0].uploaded_by || "—"}, {new Date(data.uploads[0].uploaded_at).toLocaleString("en-IN")}
+        {data.range.last && <> · Day-by-day sales up to {dateLabel(data.range.last)}</>}
+        {data.range.totals_last && <> · Machine totals up to {dateLabel(data.range.totals_last)}</>}
       </p>}
     </div>
   );
