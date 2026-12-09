@@ -44,6 +44,10 @@ const hourLabel = (h) => {
 const shortHour = (h) => `${((h + 11) % 12) + 1}${h < 12 ? "a" : "p"}`;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const weekdayOf = (d) => new Date(`${d}T00:00:00`).getDay();
+// Payment Gateway in the Transactions Log: vendekin-points = Vend Tokens, sodexo = Pluxee card.
+const METHOD = { vend_tokens: ["Vend Tokens", "#f2c94c"], upi: ["UPI", "#efe6cf"], pluxee: ["Pluxee Card", "#c8893a"], cash: ["Cash", "#8a7440"], card: ["Card", "#a0896a"], "": ["Not known", "#4a4438"] };
+const methodName = (m) => METHOD[m]?.[0] || String(m || "Other").toUpperCase();
+const methodColor = (m) => METHOD[m]?.[1] || "#6b6250";
 const KIND = { beverage: "Beverages", snack: "Snacks", combo: "Combo & others" };
 const TYPE = { beverage: "Beverage", snack: "Snack", combo: "Combo / other" };
 
@@ -234,6 +238,13 @@ export default function NutanixDashboard({ token, onExpired }) {
       <button type="button" className={pm === "orders" ? "is-on" : ""} onClick={() => setPeakMeasure("orders")}>Orders</button>
     </div>
   );
+  // Payment methods: UPI, Vend Tokens, Pluxee card…
+  const payments = data?.payments || [];
+  const payTotal = payments.reduce((x, m) => x + m.sales, 0);
+  const payPie = payments.map((m) => ({ name: methodName(m.method), value: m.sales, fill: methodColor(m.method) }));
+  const payMethods = payments.map((m) => m.method);
+  const payDays = [...new Set((data?.payments_daily || []).map((r) => r.date))].sort().reverse();
+  const payDay = new Map((data?.payments_daily || []).map((r) => [`${r.date}|${r.method}`, r]));
   const setProductType = async (key, kind) => {
     try { await API.patch(`/nutanix/products/${encodeURIComponent(key)}`, { kind }, { headers }); load(); } catch { setError("Could not save the product type"); }
   };
@@ -344,6 +355,51 @@ export default function NutanixDashboard({ token, onExpired }) {
         {chartView === "month" && <p className="nx-note">The 12 months up to {data ? dateLabel(data.range.to) : "…"}.</p>}
         {totalsNote && <p className="nx-note">{totalsNote}</p>}
       </section>
+
+      <div className="nx-row is-two">
+        <section className="nx-card">
+          <header className="nx-card-head"><h3>Payment Methods <small>{payments.length ? `${methodName(payments[0].method)} ${pct(payments[0].sales, payTotal)}` : ""}</small></h3></header>
+          {!payments.length ? <p className="nx-empty-card">How each sale was paid (UPI, Vend Tokens, Pluxee card) comes from the Payment Gateway column of the Wendor Transactions Log.</p> : <div className="nx-pay">
+            <ResponsiveContainer width="100%" height={250}>
+              <PieChart>
+                <Tooltip formatter={(v, n) => [`${inr(v, 2)} (${pct(v, payTotal)})`, n]} />
+                <Pie data={payPie} dataKey="value" nameKey="name" innerRadius="58%" outerRadius="88%" minAngle={5} paddingAngle={1} stroke="#141416" strokeWidth={2} isAnimationActive={false}>
+                  {payPie.map((p) => <Cell key={p.name} fill={p.fill} />)}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="nx-pay-list">
+              {payments.map((m) => (
+                <div key={m.method} className="nx-pay-item">
+                  <i style={{ background: methodColor(m.method) }} />
+                  <div className="nx-pay-main">
+                    <div><b>{methodName(m.method)}</b><span>{inr(m.sales, 2)}</span></div>
+                    <span className="nx-share-bar"><i style={{ width: `${Math.max(1.5, (m.sales / (payments[0].sales || 1)) * 100)}%`, background: methodColor(m.method) }} /></span>
+                    <small>{pct(m.sales, payTotal)} · {num(m.orders)} {m.orders === 1 ? "order" : "orders"} · {num(m.units)} {m.units === 1 ? "item" : "items"}</small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>}
+        </section>
+        <section className="nx-card nx-table-card">
+          <header className="nx-card-head"><h3>Payment Methods by Day <small>₹</small></h3></header>
+          {!payDays.length ? <p className="nx-empty-card">Day-by-day payments come from the Wendor Transactions Log.</p> : (
+            <div className="nx-table-wrap nx-pay-days">
+              <table className="nx-table">
+                <thead><tr><th>Date</th>{payMethods.map((m) => <th key={m} className="is-num">{methodName(m)}</th>)}<th className="is-num">Total</th></tr></thead>
+                <tbody>
+                  {payDays.map((d) => {
+                    const cells = payMethods.map((m) => payDay.get(`${d}|${m}`)?.sales || 0);
+                    return <tr key={d}><td><b>{shortDay(d)}</b> <small className="nx-muted">{WEEKDAYS[weekdayOf(d)]}</small></td>{cells.map((v, i) => <td key={payMethods[i]} className="is-num">{v ? num(Math.round(v)) : "–"}</td>)}<td className="is-num"><b>{num(Math.round(cells.reduce((x, v) => x + v, 0)))}</b></td></tr>;
+                  })}
+                </tbody>
+                <tfoot><tr><td><b>Total</b></td>{payments.map((m) => <td key={m.method} className="is-num"><b>{num(Math.round(m.sales))}</b></td>)}<td className="is-num"><b>{num(Math.round(payTotal))}</b></td></tr></tfoot>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
 
       <section className="nx-card">
         <header className="nx-card-head"><h3>Sales by Machine <small>{!anyCash && sold.length ? "all cashless · " : ""}{data ? (data.range.from === data.range.to ? dateLabel(data.range.from) : `${dateLabel(data.range.from)} – ${dateLabel(data.range.to)}`) : ""}</small></h3></header>

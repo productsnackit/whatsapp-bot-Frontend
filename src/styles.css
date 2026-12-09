@@ -6633,3 +6633,21 @@ html.theme-barbie .lc-head, html.theme-barbie .lc-avatar, html.theme-barbie .lt-
 @keyframes nxa-glow { 0%, 100% { box-shadow: 0 0 0 3px rgba(242, 201, 76, 0.1), 0 0 18px rgba(242, 201, 76, 0.35); } 50% { box-shadow: 0 0 0 4px rgba(242, 201, 76, 0.18), 0 0 34px rgba(242, 201, 76, 0.65); } }
 @media (prefers-reduced-motion: reduce) { .nxa-snackit, .nxa-mark { animation: none; } }
 @media (max-width: 600px) { .nxa-bar { padding: 10px 14px; } .nxa-mark { width: 46px; height: 46px; border-radius: 13px; } .nxa-mark img { width: 30px !important; height: 30px !important; } .nxa-bar-brand h1 { font-size: 11px; } .nxa-snackit { font-size: 1.9em; } .nxa-bar-brand p { display: none; } }
+
+/* Nutanix: payment methods */
+.nx-pay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; align-items: center; }
+.nx-pay-list { display: flex; flex-direction: column; gap: 14px; }
+.nx-pay-item { display: flex; gap: 10px; align-items: flex-start; }
+.nx-pay-item > i { width: 12px; height: 12px; border-radius: 3px; margin-top: 4px; flex: none; }
+.nx-pay-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.nx-pay-main > div { display: flex; justify-content: space-between; gap: 10px; }
+.nx-pay-main b { color: var(--nx-ivory); font-size: 14px; }
+.nx-pay-main span { color: var(--nx-gold); font-weight: 700; font-size: 14px; }
+.nx-pay-main .nx-share-bar { width: 100%; }
+.nx-pay-main small { color: var(--nx-muted); font-size: 12px; }
+@media (max-width: 700px) { .nx-pay { grid-template-columns: 1fr; } }
+.nx-row.is-two:has(.nx-pay) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.nx-pay-days { max-height: 380px; overflow: auto; }
+.nx-pay-days th, .nx-pay-days td { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
+.nx-pay-days thead th { position: sticky; top: 0; z-index: 1; }
+.nx-pay-days tfoot td { position: sticky; bottom: 0; background: #0e0e10; }
