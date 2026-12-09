@@ -1,0 +1,385 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import axios from "axios";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+
+/* Nutanix dashboard: Nutanix's machines on their own (not in Live Stock / Sale Data), laid out like
+   the vNetra business dashboard. Filled by uploading the Wendor transactions report (the scheduled
+   report emails). See nutanixDashboard.js on the server. */
+
+const API = axios.create({ baseURL: "https://whatsapp-bot-backend-b3nb.onrender.com" });
+const BLUE = "#2196f3";
+const LIGHT = "#9fd8f7";
+const SNACK = "#f59e0b";
+const PRESETS = [["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 days"], ["9d", "Last 9 days"], ["month", "This month"], ["last", "Last month"], ["30d", "Last 30 days"], ["custom", "Custom"]];
+
+const istToday = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+const addDays = (date, days) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
+function rangeFor(preset, today) {
+  if (preset === "today") return { from: today, to: today };
+  if (preset === "yesterday") return { from: addDays(today, -1), to: addDays(today, -1) };
+  if (preset === "7d") return { from: addDays(today, -6), to: today };
+  if (preset === "30d") return { from: addDays(today, -29), to: today };
+  if (preset === "month") return { from: `${today.slice(0, 7)}-01`, to: today };
+  if (preset === "last") {
+    const first = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+    first.setUTCMonth(first.getUTCMonth() - 1);
+    return { from: first.toISOString().slice(0, 10), to: addDays(`${today.slice(0, 7)}-01`, -1) };
+  }
+  return { from: addDays(today, -8), to: today };
+}
+const inr = (n, decimals = 0) => `₹${(Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+const num = (n) => (Number(n) || 0).toLocaleString("en-IN");
+const money = (n) => (Number(n) || 0).toFixed(2);
+const dateLabel = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const shortDay = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const monthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+const hourLabel = (h) => {
+  if (h == null) return "—";
+  const name = (x) => `${((x + 11) % 12) + 1} ${x < 12 || x === 24 ? "AM" : "PM"}`;
+  return `${name(h)}–${name(h + 1)}`.replace(/ AM–(\d+) AM/, "–$1 AM").replace(/ PM–(\d+) PM/, "–$1 PM");
+};
+const KIND = { beverage: "Beverages", snack: "Snacks" };
+
+function Icon({ kind }) {
+  const paths = {
+    bag: <><path d="M6 7h12l-1 13H7z" /><path d="M9 7a3 3 0 0 1 6 0" /><path d="M9.5 12.5l1.8 1.8 3.2-3.3" /></>,
+    machine: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h5M8 10h5M8 13h5M16 7v6M9 17h6" /></>,
+  };
+  return <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[kind]}</svg>;
+}
+
+function ChartTip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0].payload;
+  return (
+    <div className="nx-tip">
+      <b>{row.label || label}</b>
+      {payload.map((item) => <span key={item.dataKey}><i style={{ background: item.color || item.payload?.fill }} />{item.name}: {inr(item.value, 2)}</span>)}
+      {row.orders != null && <span className="nx-tip-muted">{num(row.orders)} orders · {num(row.units)} items</span>}
+    </div>
+  );
+}
+
+function TopTable({ title, columns, rows, empty, more, onMore, showing }) {
+  return (
+    <section className="nx-card nx-table-card">
+      <header className="nx-card-head"><h3>{title}</h3></header>
+      <div className="nx-table-wrap">
+        <table className="nx-table">
+          <thead><tr>{columns.map((c) => <th key={c.label} className={c.num ? "is-num" : ""}>{c.label}</th>)}</tr></thead>
+          <tbody>
+            {rows.length ? rows.map((row, i) => (
+              <tr key={i}>{columns.map((c) => <td key={c.label} className={c.num ? "is-num" : ""}>{c.value(row)}</td>)}</tr>
+            )) : <tr><td colSpan={columns.length} className="nx-empty">{empty}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {more && <button type="button" className="nx-more" onClick={onMore}>{showing ? "Show less" : more}</button>}
+    </section>
+  );
+}
+
+export default function NutanixDashboard({ token }) {
+  const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
+  const [preset, setPreset] = useState("9d");
+  const [custom, setCustom] = useState(() => rangeFor("9d", istToday()));
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [period, setPeriod] = useState("daily");
+  const [chartBy, setChartBy] = useState("day");
+  const [gridBy, setGridBy] = useState("day");
+  const [more, setMore] = useState({ machines: false, products: false, beverage: false, snack: false });
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef(null);
+
+  const range = preset === "custom" ? custom : rangeFor(preset, istToday());
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      setData((await API.get("/nutanix/overview", { headers, params: range })).data);
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not load the Nutanix dashboard");
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headers, range.from, range.to]);
+  useEffect(() => { const timer = setTimeout(load, 0); return () => clearTimeout(timer); }, [load]);
+
+  const upload = async (files) => {
+    if (!files?.length) return;
+    setUploading(true);
+    setError("");
+    setNotice("");
+    const done = [];
+    try {
+      for (const file of files) {
+        const data64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        const result = (await API.post("/nutanix/upload", { file: { name: file.name, data: data64 } }, { headers })).data;
+        done.push(`${file.name}: ${result.day_from === result.day_to ? dateLabel(result.day_from) : `${dateLabel(result.day_from)} – ${dateLabel(result.day_to)}`}, ${num(result.sold)} items sold, ${num(result.failed)} failed, ${result.machines} machines`);
+      }
+      setNotice(`✅ Uploaded. ${done.join(" · ")}`);
+      load();
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not read that report");
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
+
+  const t = data?.totals;
+  const s = data?.summary?.[period];
+  const chartRows = chartBy === "day"
+    ? (data?.daily || []).map((d) => ({ ...d, key: d.date, label: dateLabel(d.date), tick: d.date }))
+    : (data?.monthly || []).map((m) => ({ ...m, key: m.month, label: monthLabel(m.month), tick: monthLabel(m.month) }));
+  const tooManyLabels = chartRows.length > (typeof window !== "undefined" && window.innerWidth < 700 ? 0 : 16);
+  const machines = data?.machines || [];
+  const products = data?.products || [];
+  const beverages = products.filter((p) => p.kind === "beverage");
+  const snacks = products.filter((p) => p.kind === "snack");
+  const okOrders = t?.orders || 0;
+  const failOrders = t?.failed || 0;
+  const perf = [{ name: "Fail", value: failOrders, fill: LIGHT }, { name: "Success", value: okOrders, fill: BLUE }];
+  const kinds = data?.kinds;
+  const kindTotal = (kinds?.beverage.sales || 0) + (kinds?.snack.sales || 0);
+  const kindPie = kinds ? [{ name: "Beverages", value: kinds.beverage.sales, fill: BLUE }, { name: "Snacks", value: kinds.snack.sales, fill: SNACK }] : [];
+  const gridCols = gridBy === "day" ? (data?.daily || []).map((d) => d.date) : (data?.monthly || []).map((m) => m.month);
+  const gridRows = machines.filter((m) => gridCols.some((c) => (gridBy === "day" ? m.days : m.months)[c]));
+  const gridMax = Math.max(1, ...gridRows.flatMap((m) => gridCols.map((c) => (gridBy === "day" ? m.days : m.months)[c] || 0)));
+  const pct = (part, whole) => (whole ? `${((part / whole) * 100).toFixed(2)}%` : "0%");
+
+  const productColumns = [
+    { label: "Name", value: (p) => p.name },
+    { label: "Quantity", value: (p) => num(p.units), num: true },
+    { label: "Total Sales(₹)", value: (p) => money(p.sales), num: true },
+  ];
+
+  return (
+    <div className="nx-page">
+      <div className="nx-top">
+        <h2>Business Dashboard <span className="nx-brand">Nutanix</span></h2>
+        <div className="nx-top-actions">
+          <label className="nx-range">
+            <span aria-hidden="true">📅</span>
+            <select value={preset} onChange={(e) => { const v = e.target.value; if (v === "custom") setCustom(range); setPreset(v); }}>
+              {PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <b>{data ? (data.range.from === data.range.to ? dateLabel(data.range.from) : `${dateLabel(data.range.from)} - ${dateLabel(data.range.to)}`) : "…"}</b>
+          </label>
+          {preset === "custom" && <span className="nx-custom">
+            <input type="date" value={custom.from} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
+            <span>to</span>
+            <input type="date" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
+          </span>}
+          <button type="button" className="nx-icon-btn" title="Refresh" onClick={load} disabled={loading}>⟳</button>
+          <button type="button" className="nx-upload" onClick={() => fileInput.current?.click()} disabled={uploading}>{uploading ? "Reading…" : "⬆ Upload Wendor report"}</button>
+          <input ref={fileInput} type="file" accept=".xlsx,.xls,.csv" multiple hidden onChange={(e) => upload([...e.target.files])} />
+        </div>
+      </div>
+
+      {error && <div className="nx-alert is-error">{error}</div>}
+      {notice && <div className="nx-alert">{notice}</div>}
+      {data && !data.range.last && <div className="nx-alert">No sales yet. Upload the Wendor transactions report (Excel or CSV from the scheduled report email) with <b>⬆ Upload Wendor report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
+
+      <section className="nx-card nx-strip">
+        <div className="nx-pills">
+          {[["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]].map(([v, l]) => <button key={v} type="button" className={period === v ? "is-on" : ""} onClick={() => setPeriod(v)}>{l}</button>)}
+        </div>
+        <span className="nx-strip-title">📊 {period === "daily" ? "Yesterday's" : period === "weekly" ? "Last 7 days'" : "Last 30 days'"} summary:</span>
+        <span>Sales <b>{inr(s?.sales)}</b></span>
+        {s?.change != null && <span className={`nx-chip ${s.change >= 0 ? "is-up" : "is-down"}`}>{s.change >= 0 ? "↗" : "↘"} {s.change >= 0 ? "+" : ""}{s.change}%</span>}
+        <span className="nx-sep">Txns <b>{num(s?.orders)}</b></span>
+        <span className="nx-chip is-down">⚠ {num(s?.failed)} Failed</span>
+        <span className="nx-sep">Machine: <b className="nx-green">{s?.machine ? `${s.machine.id}` : "—"}</b>{s?.machine && <small> {s.machine.name} ({num(s.machine.orders)})</small>}</span>
+        <span className="nx-sep">Product: <b className="nx-green">{s?.product?.name || "—"}</b>{s?.product && <small> ({num(s.product.qty)})</small>}</span>
+        <span className="nx-sep">🕑 Peak: <b className="nx-green">{hourLabel(s?.peak_hour)}</b></span>
+      </section>
+
+      <div className="nx-kpis">
+        <section className="nx-card nx-kpi">
+          <span className="nx-kpi-icon"><Icon kind="bag" /></span>
+          <div className="nx-kpi-main"><strong>{inr(t?.sales, 2)}</strong><span>Sales</span></div>
+          <div className="nx-kpi-side">
+            <strong>{inr(t?.avg_product, 2)}</strong><span>Average Product Value</span>
+            <strong>{inr(t?.avg_order, 2)}</strong><span>Average Order Value</span>
+          </div>
+        </section>
+        <section className="nx-card nx-kpi">
+          <span className="nx-kpi-icon"><Icon kind="machine" /></span>
+          <div className="nx-kpi-main"><strong>{num(t?.machines)}</strong><span>Total Machines</span></div>
+          <div className="nx-kpi-side"><strong>{num(t?.units)}</strong><span>Items sold</span><strong>{num(t?.orders)}</strong><span>Orders</span></div>
+        </section>
+        <section className="nx-card nx-kpi">
+          <span className="nx-kpi-icon"><Icon kind="machine" /></span>
+          <div className="nx-kpi-main"><strong>{num(t?.active)}</strong><span>Active Machines</span></div>
+          <div className="nx-kpi-main"><strong>{num(t?.inactive)}</strong><span>Inactive Machines</span></div>
+        </section>
+      </div>
+
+      <section className="nx-card">
+        <header className="nx-card-head">
+          <h3>Sales Performance</h3>
+          <div className="nx-pills is-small">
+            <button type="button" className={chartBy === "day" ? "is-on" : ""} onClick={() => setChartBy("day")}>Date wise</button>
+            <button type="button" className={chartBy === "month" ? "is-on" : ""} onClick={() => setChartBy("month")}>Monthly</button>
+          </div>
+        </header>
+        <div className="nx-chart">
+          <ResponsiveContainer width="100%" height={380}>
+            <BarChart data={chartRows} margin={{ top: 28, right: 12, left: 8, bottom: 4 }}>
+              <CartesianGrid vertical={false} stroke="#e6e9ef" />
+              <XAxis dataKey="tick" tick={{ fontSize: 12, fill: "#6b7280" }} tickLine={false} axisLine={{ stroke: "#cfd5de" }} interval="preserveStartEnd" />
+              <YAxis tick={{ fontSize: 12, fill: "#6b7280" }} tickLine={false} axisLine={false} width={70} />
+              <Tooltip content={<ChartTip />} cursor={{ fill: "rgba(33,150,243,0.08)" }} />
+              <Legend verticalAlign="top" align="right" iconType="square" wrapperStyle={{ fontSize: 13, paddingBottom: 8 }} />
+              <Bar dataKey="cash" name="Cash" stackId="s" fill={LIGHT} maxBarSize={56} />
+              <Bar dataKey="cashless" name="Cashless" stackId="s" fill={BLUE} maxBarSize={56}>
+                {!tooManyLabels && <LabelList dataKey="total" position="top" formatter={(v) => (v ? money(v) : "")} style={{ fontSize: 11, fill: "#111827" }} />}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        {chartBy === "month" && <p className="nx-note">The 12 months up to {data ? dateLabel(data.range.to) : "…"}.</p>}
+      </section>
+
+      <div className="nx-row">
+        <TopTable
+          title="Top Selling Machines"
+          columns={[{ label: "Machine ID", value: (m) => m.id }, { label: "Name", value: (m) => m.name }, { label: "Revenue(₹)", value: (m) => money(m.sales), num: true }]}
+          rows={more.machines ? machines : machines.slice(0, 5)}
+          empty="No sales in these dates"
+          more={machines.length > 5 ? "View More Machines" : ""}
+          showing={more.machines}
+          onMore={() => setMore((m) => ({ ...m, machines: !m.machines }))}
+        />
+        <TopTable
+          title="Top Selling Products"
+          columns={productColumns}
+          rows={more.products ? products : products.slice(0, 5)}
+          empty="No sales in these dates"
+          more={products.length > 5 ? "View More Products" : ""}
+          showing={more.products}
+          onMore={() => setMore((m) => ({ ...m, products: !m.products }))}
+        />
+        <section className="nx-card">
+          <header className="nx-card-head"><h3>Machine Performance</h3></header>
+          <ResponsiveContainer width="100%" height={330}>
+            <PieChart>
+              <Legend verticalAlign="top" iconType="rect" wrapperStyle={{ fontSize: 13 }} />
+              <Tooltip formatter={(v, n) => [`${num(v)} orders (${pct(v, okOrders + failOrders)})`, n]} />
+              <Pie data={perf} dataKey="value" nameKey="name" startAngle={90} endAngle={-270} outerRadius="85%" stroke="#fff" strokeWidth={2} isAnimationActive={false}
+                label={({ value, cx, cy, midAngle, outerRadius }) => {
+                  const r = outerRadius * 0.6;
+                  const x = cx + r * Math.cos((-midAngle * Math.PI) / 180);
+                  const y = cy + r * Math.sin((-midAngle * Math.PI) / 180);
+                  return <text x={x} y={y} textAnchor="middle" fontSize={13} fontWeight={700} fill={value === failOrders ? "#111827" : "#fff"}>{pct(value, okOrders + failOrders)}</text>;
+                }} labelLine={false}>
+                {perf.map((p) => <Cell key={p.name} fill={p.fill} />)}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+          <p className="nx-note">{num(okOrders)} orders vended · {num(failOrders)} failed</p>
+        </section>
+      </div>
+
+      <div className="nx-row">
+        <section className="nx-card">
+          <header className="nx-card-head"><h3>Beverages vs Snacks</h3></header>
+          <ResponsiveContainer width="100%" height={240}>
+            <PieChart>
+              <Tooltip formatter={(v, n) => [`${inr(v, 2)} (${pct(v, kindTotal)})`, n]} />
+              <Pie data={kindPie} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="85%" stroke="#fff" strokeWidth={2} isAnimationActive={false}>
+                {kindPie.map((p) => <Cell key={p.name} fill={p.fill} />)}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="nx-kinds">
+            {["beverage", "snack"].map((k) => (
+              <div key={k} className="nx-kind">
+                <i style={{ background: k === "beverage" ? BLUE : SNACK }} />
+                <div><b>{KIND[k]}</b><span>{inr(kinds?.[k].sales, 2)} · {pct(kinds?.[k].sales || 0, kindTotal)}</span><small>{num(kinds?.[k].units)} items · {num(kinds?.[k].products)} products</small></div>
+              </div>
+            ))}
+          </div>
+          <p className="nx-note">From the machine's name (“Beverage Machine” / “Snack Machine”).</p>
+        </section>
+        <TopTable
+          title="Top Selling Beverages"
+          columns={productColumns}
+          rows={more.beverage ? beverages : beverages.slice(0, 5)}
+          empty="No beverages sold in these dates"
+          more={beverages.length > 5 ? "View More Beverages" : ""}
+          showing={more.beverage}
+          onMore={() => setMore((m) => ({ ...m, beverage: !m.beverage }))}
+        />
+        <TopTable
+          title="Top Selling Snacks"
+          columns={productColumns}
+          rows={more.snack ? snacks : snacks.slice(0, 5)}
+          empty="No snacks sold in these dates"
+          more={snacks.length > 5 ? "View More Snacks" : ""}
+          showing={more.snack}
+          onMore={() => setMore((m) => ({ ...m, snack: !m.snack }))}
+        />
+      </div>
+
+      <section className="nx-card">
+        <header className="nx-card-head">
+          <h3>Machines {gridBy === "day" ? "date wise" : "month wise"} <small>Revenue (₹)</small></h3>
+          <div className="nx-pills is-small">
+            <button type="button" className={gridBy === "day" ? "is-on" : ""} onClick={() => setGridBy("day")}>Date wise</button>
+            <button type="button" className={gridBy === "month" ? "is-on" : ""} onClick={() => setGridBy("month")}>Monthly</button>
+          </div>
+        </header>
+        <div className="nx-table-wrap is-wide">
+          <table className="nx-table nx-grid">
+            <thead>
+              <tr>
+                <th className="nx-sticky">Machine</th>
+                {gridCols.map((c) => <th key={c} className="is-num">{gridBy === "day" ? shortDay(c) : monthLabel(c)}</th>)}
+                <th className="is-num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {gridRows.length ? gridRows.map((m) => {
+                const values = gridBy === "day" ? m.days : m.months;
+                const total = gridCols.reduce((sum, c) => sum + (values[c] || 0), 0);
+                return (
+                  <tr key={m.id}>
+                    <td className="nx-sticky"><b>{m.id}</b><small>{m.name}</small></td>
+                    {gridCols.map((c) => {
+                      const v = values[c] || 0;
+                      return <td key={c} className="is-num" style={v ? { background: `rgba(33,150,243,${0.06 + 0.34 * (v / gridMax)})` } : undefined} title={`${m.name} · ${gridBy === "day" ? dateLabel(c) : monthLabel(c)}: ${inr(v, 2)}`}>{v ? num(Math.round(v)) : "–"}</td>;
+                    })}
+                    <td className="is-num"><b>{num(Math.round(total))}</b></td>
+                  </tr>
+                );
+              }) : <tr><td colSpan={gridCols.length + 2} className="nx-empty">No sales in these dates</td></tr>}
+            </tbody>
+            {gridRows.length > 0 && <tfoot>
+              <tr>
+                <td className="nx-sticky"><b>All machines</b></td>
+                {gridCols.map((c) => <td key={c} className="is-num"><b>{num(Math.round(gridRows.reduce((sum, m) => sum + ((gridBy === "day" ? m.days : m.months)[c] || 0), 0)))}</b></td>)}
+                <td className="is-num"><b>{num(Math.round(gridRows.reduce((sum, m) => sum + gridCols.reduce((x, c) => x + ((gridBy === "day" ? m.days : m.months)[c] || 0), 0), 0)))}</b></td>
+              </tr>
+            </tfoot>}
+          </table>
+        </div>
+      </section>
+
+      {data?.uploads?.length > 0 && <p className="nx-uploads">
+        Last upload: {data.uploads[0].file_name || "report"} ({data.uploads[0].day_from === data.uploads[0].day_to ? dateLabel(data.uploads[0].day_from) : `${dateLabel(data.uploads[0].day_from)} – ${dateLabel(data.uploads[0].day_to)}`}) by {data.uploads[0].uploaded_by || "—"}, {new Date(data.uploads[0].uploaded_at).toLocaleString("en-IN")}
+        {data.range.last && <> · Sales up to {dateLabel(data.range.last)}</>}
+      </p>}
+    </div>
+  );
+}

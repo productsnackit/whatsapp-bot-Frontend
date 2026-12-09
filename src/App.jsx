@@ -45,6 +45,7 @@ const PAGE_LOADERS = {
   ProductList: () => import("./ProductList.jsx"),
   ClosingStock: () => import("./ClosingStock.jsx"),
   SalesData: () => import("./SalesData.jsx"),
+  NutanixDashboard: () => import("./NutanixDashboard.jsx"),
   InvoicesPage: () => import("./InvoicesPage.jsx"),
   OfficeLeads: () => import("./OfficeLeads.jsx"),
 };
@@ -63,6 +64,7 @@ const LiveStock = lazy(PAGE_LOADERS.LiveStock);
 const ProductList = lazy(PAGE_LOADERS.ProductList);
 const ClosingStock = lazy(PAGE_LOADERS.ClosingStock);
 const SalesData = lazy(PAGE_LOADERS.SalesData);
+const NutanixDashboard = lazy(PAGE_LOADERS.NutanixDashboard);
 const InvoicesPage = lazy(PAGE_LOADERS.InvoicesPage);
 const OfficeLeads = lazy(PAGE_LOADERS.OfficeLeads);
 
@@ -262,6 +264,7 @@ export default function App() {
     if (name === "closing-stock") return can("closing_stock");
     if (name === "supply-analytics") return can("supply") || can("analytics");
     if (name === "sale-data") return can("sales_data");
+    if (name === "nutanix") return can("nutanix");
     if (name === "invoices") return can("invoices");
     if (name === "office-leads") return can("office_leads");
     if (name === "location-teams") return can("audit") || can("findings") || can("refills");
@@ -307,6 +310,7 @@ export default function App() {
     ["closing-stock", "📝", "Closing Stock", "Count a location"],
     ["product-list", "🏷️", "Product List", "Products & prices"],
     ["sale-data", "📈", "Sale Data", "Sales by location"],
+    ["nutanix", "🏢", "Nutanix", "Nutanix machines & sales"],
     ["invoices", "🧾", "Invoices", "Make TRIPNINE invoices"],
     ["office-leads", "📩", "Office Leads", "Enquiries from the office WhatsApp"],
     ["supply", "🍎", "Fruits Supply", "Orders & DCs"],
@@ -2111,6 +2115,13 @@ export default function App() {
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l5-5 4 4 8-8" /><path d="M14 8h6v6" /></svg>
             <span>Sale Data</span>
           </button>}
+          {can("nutanix") && <button
+            className={`nav-item ${view === "nutanix" ? "active" : ""}`}
+            onClick={() => setView("nutanix")}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
+            <span>Nutanix</span>
+          </button>}
           {can("office_leads") && <button
             className={`nav-item ${view === "office-leads" ? "active" : ""}`}
             onClick={() => setView("office-leads")}
@@ -2230,6 +2241,7 @@ export default function App() {
               {view === "analytics" && "Refund Analytics"}
               {view === "supply-analytics" && "Supply Analytics"}
               {view === "sale-data" && "Sale Data"}
+              {view === "nutanix" && "Nutanix"}
               {view === "invoices" && "Invoices"}
               {view === "office-leads" && "Office Leads"}
               {view === "internal-chat" && "Internal Chat"}
@@ -2263,6 +2275,7 @@ export default function App() {
               {view === "supply-analytics" && "Fruits Supply and Direct Supply (packaged) · by delivery date, India time"}
               {view === "invoices" && "TRIPNINE invoices · booking Excel → invoice PDF"}
               {view === "office-leads" && "Enquiries from the office WhatsApp number: product listing, machine rental and sale, direct supply"}
+              {view === "nutanix" && "Nutanix's machines only · from the Wendor reports uploaded here"}
               {view === "sale-data" && "What the machines sold · per location, against the period before · from the Wendor reports"}
               {view === "internal-chat" && `${departmentChats.length} active ${selectedDepartment} conversations`}
               {view === "employees" && `${internalUsers.length} people with their own login`}
@@ -3226,6 +3239,7 @@ export default function App() {
         {/* ── ANALYTICS VIEW ──────────────────────────────────────────────── */}
         {keepPage("analytics") && <div className="kept-page" hidden={view !== "analytics"}><AnalyticsWorkspace token={token} /></div>}
         {view === "sale-data" && can("sales_data") && <SalesData token={token} />}
+        {view === "nutanix" && can("nutanix") && <NutanixDashboard token={token} />}
         {view === "invoices" && can("invoices") && <InvoicesPage token={token} />}
         {view === "office-leads" && can("office_leads") && <OfficeLeads token={token} />}
         {keepPage("supply-analytics") && (can("supply") || can("analytics")) && <div className="kept-page" hidden={view !== "supply-analytics"}><SupplyAnalytics token={token} version={supplyVersion} /></div>}
