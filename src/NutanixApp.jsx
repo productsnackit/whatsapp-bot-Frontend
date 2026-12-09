@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import NutanixDashboard from "./NutanixDashboard.jsx";
 import "./styles.css";
@@ -9,7 +9,20 @@ import "./styles.css";
 const API = axios.create({ baseURL: "https://whatsapp-bot-backend-b3nb.onrender.com" });
 const KEY = "nutanixToken";
 
+// Montserrat: the spaced capitals of the Snackit logo.
+function useBrandFont() {
+  useEffect(() => {
+    if (document.getElementById("nx-font")) return;
+    const link = document.createElement("link");
+    link.id = "nx-font";
+    link.rel = "stylesheet";
+    link.href = "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap";
+    document.head.appendChild(link);
+  }, []);
+}
+
 export default function NutanixApp() {
+  useBrandFont();
   const [token, setToken] = useState(() => localStorage.getItem(KEY) || "");
   const [name, setName] = useState(() => localStorage.getItem(`${KEY}Name`) || "");
   const [form, setForm] = useState({ username: "", password: "" });
@@ -49,9 +62,9 @@ export default function NutanixApp() {
     return (
       <div className="nxa-login">
         <form className="nxa-login-card" onSubmit={login}>
-          <div className="nxa-logo">N</div>
-          <h1>Nutanix</h1>
-          <p>Vending machines · Business Dashboard</p>
+          <img src="/brand-mark.png" alt="Snackit" />
+          <h1>Snackit Vending Machines</h1>
+          <p>Nutanix · Sales &amp; machine performance</p>
           <input placeholder="Username" autoComplete="username" value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} />
           <input placeholder="Password" type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
           {error && <div className="nxa-error">{error}</div>}
@@ -64,7 +77,10 @@ export default function NutanixApp() {
   return (
     <div className="nxa-shell">
       <header className="nxa-bar">
-        <div className="nxa-bar-brand"><span className="nxa-logo is-small">N</span><b>Nutanix</b><span>Vending machines</span></div>
+        <div className="nxa-bar-brand">
+          <img src="/brand-mark.png" alt="Snackit" />
+          <div><h1>Snackit Vending Machines</h1><p>Nutanix · sales &amp; performance of every machine across the Nutanix floors</p></div>
+        </div>
         <div className="nxa-bar-user">{name && <span>{name}</span>}<button type="button" onClick={logout}>Log out</button></div>
       </header>
       <main className="nxa-main">

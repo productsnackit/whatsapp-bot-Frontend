@@ -7,9 +7,11 @@ import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Pie, PieChart, R
    report emails). See nutanixDashboard.js on the server. */
 
 const API = axios.create({ baseURL: "https://whatsapp-bot-backend-b3nb.onrender.com" });
-const BLUE = "#2196f3";
-const LIGHT = "#9fd8f7";
-const SNACK = "#f59e0b";
+// Snackit black & gold: gold for the main series, pale champagne for the second, warm grey for fails.
+const BLUE = "#f2c94c";
+const LIGHT = "#8a7440";
+const SNACK = "#efe6cf";
+const FAIL = "#4a4438";
 const PRESETS = [["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 days"], ["9d", "Last 9 days"], ["month", "This month"], ["last", "Last month"], ["30d", "Last 30 days"], ["custom", "Custom"]];
 
 const istToday = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -149,7 +151,7 @@ export default function NutanixDashboard({ token, onExpired }) {
   const snacks = products.filter((p) => p.kind === "snack");
   const okOrders = t?.orders || 0;
   const failOrders = t?.failed || 0;
-  const perf = [{ name: "Fail", value: failOrders, fill: LIGHT }, { name: "Success", value: okOrders, fill: BLUE }];
+  const perf = [{ name: "Fail", value: failOrders, fill: FAIL }, { name: "Success", value: okOrders, fill: BLUE }];
   const kinds = data?.kinds;
   const kindTotal = (kinds?.beverage.sales || 0) + (kinds?.snack.sales || 0);
   const kindPie = kinds ? [{ name: "Beverages", value: kinds.beverage.sales, fill: BLUE }, { name: "Snacks", value: kinds.snack.sales, fill: SNACK }] : [];
@@ -210,8 +212,8 @@ export default function NutanixDashboard({ token, onExpired }) {
           <span className="nx-kpi-icon"><Icon kind="bag" /></span>
           <div className="nx-kpi-main"><strong>{inr(t?.sales, 2)}</strong><span>Sales</span></div>
           <div className="nx-kpi-side">
-            <strong>{inr(t?.avg_product, 2)}</strong><span>Average Product Value</span>
-            <strong>{inr(t?.avg_order, 2)}</strong><span>Average Order Value</span>
+            <strong>{inr(t?.avg_product, 2)}</strong><span>Avg product value</span>
+            <strong>{inr(t?.avg_order, 2)}</strong><span>Avg order value</span>
           </div>
         </section>
         <section className="nx-card nx-kpi">
@@ -237,14 +239,14 @@ export default function NutanixDashboard({ token, onExpired }) {
         <div className="nx-chart">
           <ResponsiveContainer width="100%" height={380}>
             <BarChart data={chartRows} margin={{ top: 28, right: 12, left: 8, bottom: 4 }}>
-              <CartesianGrid vertical={false} stroke="#e6e9ef" />
-              <XAxis dataKey="tick" tick={{ fontSize: 12, fill: "#6b7280" }} tickLine={false} axisLine={{ stroke: "#cfd5de" }} interval="preserveStartEnd" />
-              <YAxis tick={{ fontSize: 12, fill: "#6b7280" }} tickLine={false} axisLine={false} width={70} />
-              <Tooltip content={<ChartTip />} cursor={{ fill: "rgba(33,150,243,0.08)" }} />
-              <Legend verticalAlign="top" align="right" iconType="square" wrapperStyle={{ fontSize: 13, paddingBottom: 8 }} />
+              <CartesianGrid vertical={false} stroke="#26251f" />
+              <XAxis dataKey="tick" tick={{ fontSize: 12, fill: "#9a937f" }} tickLine={false} axisLine={{ stroke: "#3a3628" }} interval="preserveStartEnd" />
+              <YAxis tick={{ fontSize: 12, fill: "#9a937f" }} tickLine={false} axisLine={false} width={70} />
+              <Tooltip content={<ChartTip />} cursor={{ fill: "rgba(242,201,76,0.07)" }} />
+              <Legend verticalAlign="top" align="right" iconType="square" wrapperStyle={{ fontSize: 13, paddingBottom: 8, color: "#c9c1aa" }} />
               <Bar dataKey="cash" name="Cash" stackId="s" fill={LIGHT} maxBarSize={56} />
               <Bar dataKey="cashless" name="Cashless" stackId="s" fill={BLUE} maxBarSize={56}>
-                {!tooManyLabels && <LabelList dataKey="total" position="top" formatter={(v) => (v ? money(v) : "")} style={{ fontSize: 11, fill: "#111827" }} />}
+                {!tooManyLabels && <LabelList dataKey="total" position="top" formatter={(v) => (v ? money(v) : "")} style={{ fontSize: 11, fill: "#f6e7b0", fontWeight: 600 }} />}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
@@ -277,12 +279,12 @@ export default function NutanixDashboard({ token, onExpired }) {
             <PieChart>
               <Legend verticalAlign="top" iconType="rect" wrapperStyle={{ fontSize: 13 }} />
               <Tooltip formatter={(v, n) => [`${num(v)} orders (${pct(v, okOrders + failOrders)})`, n]} />
-              <Pie data={perf} dataKey="value" nameKey="name" startAngle={90} endAngle={-270} outerRadius="85%" stroke="#fff" strokeWidth={2} isAnimationActive={false}
+              <Pie data={perf} dataKey="value" nameKey="name" startAngle={90} endAngle={-270} outerRadius="85%" stroke="#141416" strokeWidth={2} isAnimationActive={false}
                 label={({ value, cx, cy, midAngle, outerRadius }) => {
                   const r = outerRadius * 0.6;
                   const x = cx + r * Math.cos((-midAngle * Math.PI) / 180);
                   const y = cy + r * Math.sin((-midAngle * Math.PI) / 180);
-                  return <text x={x} y={y} textAnchor="middle" fontSize={13} fontWeight={700} fill={value === failOrders ? "#111827" : "#fff"}>{pct(value, okOrders + failOrders)}</text>;
+                  return <text x={x} y={y} textAnchor="middle" fontSize={13} fontWeight={700} fill={value === failOrders ? "#f6f1e3" : "#0a0a0b"}>{pct(value, okOrders + failOrders)}</text>;
                 }} labelLine={false}>
                 {perf.map((p) => <Cell key={p.name} fill={p.fill} />)}
               </Pie>
@@ -298,7 +300,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           <ResponsiveContainer width="100%" height={240}>
             <PieChart>
               <Tooltip formatter={(v, n) => [`${inr(v, 2)} (${pct(v, kindTotal)})`, n]} />
-              <Pie data={kindPie} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="85%" stroke="#fff" strokeWidth={2} isAnimationActive={false}>
+              <Pie data={kindPie} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="85%" stroke="#141416" strokeWidth={2} isAnimationActive={false}>
                 {kindPie.map((p) => <Cell key={p.name} fill={p.fill} />)}
               </Pie>
             </PieChart>
@@ -359,7 +361,7 @@ export default function NutanixDashboard({ token, onExpired }) {
                     <td className="nx-sticky"><b>{m.id}</b><small>{m.name}</small></td>
                     {gridCols.map((c) => {
                       const v = values[c] || 0;
-                      return <td key={c} className="is-num" style={v ? { background: `rgba(33,150,243,${0.06 + 0.34 * (v / gridMax)})` } : undefined} title={`${m.name} · ${gridBy === "day" ? dateLabel(c) : monthLabel(c)}: ${inr(v, 2)}`}>{v ? num(Math.round(v)) : "–"}</td>;
+                      return <td key={c} className="is-num" style={v ? { background: `rgba(242,201,76,${0.04 + 0.3 * (v / gridMax)})` } : undefined} title={`${m.name} · ${gridBy === "day" ? dateLabel(c) : monthLabel(c)}: ${inr(v, 2)}`}>{v ? num(Math.round(v)) : "–"}</td>;
                     })}
                     <td className="is-num"><b>{num(Math.round(total))}</b></td>
                   </tr>

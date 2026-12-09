@@ -27,7 +27,7 @@ startAutoUpdate()
 
 const root = createRoot(document.getElementById('root'))
 if (nutanixPage) {
-  document.title = 'Nutanix · Business Dashboard'
+  document.title = 'Snackit Vending Machines · Nutanix'
   import('./NutanixApp.jsx').then(({ default: NutanixApp }) => root.render(<StrictMode><NutanixApp /></StrictMode>))
 } else if (buyToken) {
   import('./PublicBuyer.jsx').then(({ default: PublicBuyer }) => root.render(<StrictMode><PublicBuyer token={buyToken} /></StrictMode>))
