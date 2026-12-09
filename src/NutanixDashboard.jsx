@@ -97,6 +97,9 @@ export default function NutanixDashboard({ token, onExpired }) {
   const [gridBy, setGridBy] = useState("day");
   const [more, setMore] = useState({ machines: false, products: false, beverage: false, snack: false });
   const [uploading, setUploading] = useState(false);
+  const [productFind, setProductFind] = useState("");
+  const [productKind, setProductKind] = useState("all");
+  const [allProducts, setAllProducts] = useState(false);
   const fileInput = useRef(null);
 
   const range = preset === "custom" ? custom : rangeFor(preset, istToday());
@@ -131,7 +134,9 @@ export default function NutanixDashboard({ token, onExpired }) {
         });
         const result = (await API.post("/nutanix/upload", { file: { name: file.name, data: data64 } }, { headers })).data;
         const when = result.day_from === result.day_to ? dateLabel(result.day_from) : `${dateLabel(result.day_from)} – ${dateLabel(result.day_to)}`;
-        done.push(result.report === "sales_by_machine"
+        done.push(result.report === "sales_by_product"
+          ? `Sales By Product, ${when}: ${inr(result.sales)} · ${num(result.sold)} items · ${num(result.products)} products`
+          : result.report === "sales_by_machine"
           ? `Sales By Machine, ${when}: ${inr(result.sales)} · ${num(result.sold)} items · ${result.machines} machines`
           : `${file.name}: ${when}, ${num(result.sold)} items sold, ${num(result.failed)} failed, ${result.machines} machines`);
       }
@@ -181,6 +186,15 @@ export default function NutanixDashboard({ token, onExpired }) {
     try { await API.patch(`/nutanix/machines/${id}`, { kind }, { headers }); load(); } catch { setError("Could not save the machine type"); }
   };
   const pct = (part, whole) => (whole ? `${((part / whole) * 100).toFixed(2)}%` : "0%");
+  // Sales by Product: every product, searchable, beverages / snacks.
+  const productSales = products.reduce((x, p) => x + p.sales, 0);
+  const productMax = Math.max(1, ...products.map((p) => p.sales));
+  const find = productFind.trim().toLowerCase();
+  const productRows = products.filter((p) => (productKind === "all" || p.kind === productKind) && (!find || `${p.name} ${p.brand || ""} ${p.code || ""}`.toLowerCase().includes(find)));
+  const productShown = allProducts ? productRows : productRows.slice(0, 25);
+  const setProductType = async (key, kind) => {
+    try { await API.patch(`/nutanix/products/${encodeURIComponent(key)}`, { kind }, { headers }); load(); } catch { setError("Could not save the product type"); }
+  };
 
   const productColumns = [
     { label: "Name", value: (p) => p.name },
@@ -213,7 +227,7 @@ export default function NutanixDashboard({ token, onExpired }) {
 
       {error && <div className="nx-alert is-error">{error}</div>}
       {notice && <div className="nx-alert">{notice}</div>}
-      {data && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. Upload a Wendor report from the scheduled report email (Sales By Machine PDF / Excel, or the transactions Excel) with <b>⬆ Upload Wendor report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
+      {data && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. Upload a Wendor report from the scheduled report email (Sales By Machine or Sales By Product PDF / Excel, or the transactions Excel) with <b>⬆ Upload Wendor report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
 
       <section className="nx-card nx-strip">
         <div className="nx-pills">
@@ -391,7 +405,9 @@ export default function NutanixDashboard({ token, onExpired }) {
               </div>
             ))}
           </div>
-          <p className="nx-note">By machine type: from its name (“Beverage Machine”, “Snack Machine”, CVM, SVM), or set in Sales by Machine.</p>
+          <p className="nx-note">{data?.kinds_by === "machine"
+            ? "By machine type: from its name (“Beverage Machine”, “Snack Machine”, CVM, SVM), or set in Sales by Machine."
+            : "By product: from its name (juice, milkshake, cold coffee, soda… are beverages), or set in Sales by Product."}</p>
         </section>
         <TopTable
           title="Top Selling Beverages"
@@ -412,6 +428,47 @@ export default function NutanixDashboard({ token, onExpired }) {
           onMore={() => setMore((m) => ({ ...m, snack: !m.snack }))}
         />
       </div>
+
+      {products.length > 0 && <section className="nx-card">
+        <header className="nx-card-head nx-sbp-head">
+          <h3>Sales by Product <small>{num(products.length)} products · {inr(productSales, 2)}</small></h3>
+          <div className="nx-sbp-tools">
+            <input type="search" className="nx-find" placeholder="Find a product, brand or code" value={productFind} onChange={(e) => setProductFind(e.target.value)} />
+            <div className="nx-pills is-small">
+              {[["all", "All"], ["beverage", "Beverages"], ["snack", "Snacks"]].map(([v, l]) => <button key={v} type="button" className={productKind === v ? "is-on" : ""} onClick={() => setProductKind(v)}>{l}</button>)}
+            </div>
+          </div>
+        </header>
+        <div className="nx-table-wrap is-wide">
+          <table className="nx-table nx-sbm nx-sbp">
+            <thead>
+              <tr><th>#</th><th>Product</th><th>Brand</th><th>Code</th><th>Type</th><th className="is-num">Price(₹)</th><th className="is-num">Quantity</th><th className="is-num">Total Sales(₹)</th><th>Share</th></tr>
+            </thead>
+            <tbody>
+              {productShown.length ? productShown.map((p) => (
+                <tr key={`${p.kind}|${p.key}`}>
+                  <td className="nx-rank">{products.indexOf(p) + 1}</td>
+                  <td className="nx-sbm-name">{p.name}</td>
+                  <td>{p.brand || "—"}</td>
+                  <td className="nx-muted">{p.code || "—"}</td>
+                  <td>
+                    <select className={`nx-type is-${p.kind}`} value={p.kind} onChange={(e) => setProductType(p.key, e.target.value)} title={p.kind_set ? "Set by hand" : "From the product's name"}>
+                      <option value="beverage">Beverage</option>
+                      <option value="snack">Snack</option>
+                    </select>
+                  </td>
+                  <td className="is-num">{p.price ? num(p.price) : "—"}</td>
+                  <td className="is-num">{num(p.units)}</td>
+                  <td className="is-num"><b>{num(Math.round(p.sales))}</b></td>
+                  <td className="nx-share"><span className="nx-share-bar"><i style={{ width: `${Math.max(2, (p.sales / productMax) * 100)}%` }} /></span><small>{pct(p.sales, productSales)}</small></td>
+                </tr>
+              )) : <tr><td colSpan={9} className="nx-empty">No product matches</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {productRows.length > 25 && <button type="button" className="nx-more" onClick={() => setAllProducts((v) => !v)}>{allProducts ? "Show top 25" : `Show all ${num(productRows.length)} products`}</button>}
+        {data?.product_periods?.length > 0 && <p className="nx-note">From the Sales By Product report ({data.product_periods.map((p) => (p.from.slice(0, 7) === p.to.slice(0, 7) && p.from.endsWith("-01") ? monthLabel(p.from.slice(0, 7)) : `${dateLabel(p.from)} – ${dateLabel(p.to)}`)).join(", ")}): all Nutanix machines together.</p>}
+      </section>}
 
       <section className="nx-card">
         <header className="nx-card-head">
@@ -458,7 +515,7 @@ export default function NutanixDashboard({ token, onExpired }) {
       </section>
 
       {data?.uploads?.length > 0 && <p className="nx-uploads">
-        Last upload: {data.uploads[0].report === "sales_by_machine" ? "Sales By Machine" : "Transactions"} · {data.uploads[0].file_name || "report"} ({data.uploads[0].day_from === data.uploads[0].day_to ? dateLabel(data.uploads[0].day_from) : `${dateLabel(data.uploads[0].day_from)} – ${dateLabel(data.uploads[0].day_to)}`}) by {data.uploads[0].uploaded_by || "—"}, {new Date(data.uploads[0].uploaded_at).toLocaleString("en-IN")}
+        Last upload: {data.uploads[0].report === "sales_by_product" ? "Sales By Product" : data.uploads[0].report === "sales_by_machine" ? "Sales By Machine" : "Transactions"} · {data.uploads[0].file_name || "report"} ({data.uploads[0].day_from === data.uploads[0].day_to ? dateLabel(data.uploads[0].day_from) : `${dateLabel(data.uploads[0].day_from)} – ${dateLabel(data.uploads[0].day_to)}`}) by {data.uploads[0].uploaded_by || "—"}, {new Date(data.uploads[0].uploaded_at).toLocaleString("en-IN")}
         {data.range.last && <> · Day-by-day sales up to {dateLabel(data.range.last)}</>}
         {data.range.totals_last && <> · Machine totals up to {dateLabel(data.range.totals_last)}</>}
       </p>}

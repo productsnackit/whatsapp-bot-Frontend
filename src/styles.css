@@ -6583,3 +6583,11 @@ html.theme-barbie .lc-head, html.theme-barbie .lc-avatar, html.theme-barbie .lt-
 .nx-sbm td.nx-sbm-name { white-space: normal; min-width: 230px; }
 .nx-table tbody tr:hover, .nx-table tbody tr:hover td { background: rgba(242, 201, 76, 0.05) !important; color: var(--nx-ivory); }
 .nx-sbm { min-width: 0; }
+
+/* Nutanix: Sales by Product */
+.nx-sbp-head { flex-wrap: wrap; }
+.nx-sbp-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nx-find { background: #0e0e10; color: var(--nx-ivory); border: 1px solid var(--nx-line); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; min-width: 230px; outline: none; }
+.nx-find:focus { border-color: rgba(242, 201, 76, 0.6); }
+.nx-sbp .nx-sbm-name { min-width: 280px; white-space: normal; }
+@media (max-width: 700px) { .nx-find { min-width: 0; width: 100%; } .nx-sbp-tools { width: 100%; } }
