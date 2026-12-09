@@ -184,9 +184,6 @@ export default function NutanixDashboard({ token, onExpired }) {
   const sum = (key) => sold.reduce((x, m) => x + (Number(m[key]) || 0), 0);
   // Cash columns only when something was paid in cash in these dates.
   const anyCash = sold.some((m) => m.cash || m.cash_qty);
-  const setType = async (id, kind) => {
-    try { await API.patch(`/nutanix/machines/${id}`, { kind }, { headers }); load(); } catch { setError("Could not save the machine type"); }
-  };
   const pct = (part, whole) => (whole ? `${((part / whole) * 100).toFixed(2)}%` : "0%");
   // Sales by Product: every product, searchable, beverages / snacks.
   const productSales = products.reduce((x, p) => x + p.sales, 0);
@@ -307,7 +304,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           <table className="nx-table nx-sbm">
             <thead>
               <tr>
-                <th>#</th><th>Machine ID</th><th>Machine Name</th><th>Type</th><th>Location</th><th>Supervisor</th>
+                <th>#</th><th>Machine ID</th><th>Machine Name</th><th>Location</th><th>Supervisor</th>
                 <th className="is-num">Quantity</th>{anyCash && <><th className="is-num">Cash Qty</th><th className="is-num">Cashless Qty</th></>}
                 <th className="is-num">Total Sales(₹)</th>{anyCash && <><th className="is-num">Cash Sales</th><th className="is-num">Cashless Sales</th></>}<th>Share</th>
               </tr>
@@ -318,12 +315,6 @@ export default function NutanixDashboard({ token, onExpired }) {
                   <td className="nx-rank">{i + 1}</td>
                   <td><b className="nx-gold">{m.id}</b></td>
                   <td className="nx-sbm-name">{m.name}</td>
-                  <td>
-                    <select className={`nx-type is-${m.kind || "none"}`} value={m.kind || ""} onChange={(e) => setType(m.id, e.target.value)} title={m.kind_set ? "Set by hand" : "From the machine's name"}>
-                      {!m.kind && <option value="">Not set</option>}
-                      {Object.entries(TYPE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                  </td>
                   <td>{m.location || (/pune/i.test(m.name) ? "Pune" : "Bangalore")}</td>
                   <td>{m.supervisor || "—"}</td>
                   <td className="is-num">{num(m.units)}</td>
@@ -334,11 +325,11 @@ export default function NutanixDashboard({ token, onExpired }) {
                   <td className="is-num">{num(Math.round(m.cashless))}</td></>}
                   <td className="nx-share"><span className="nx-share-bar"><i style={{ width: `${Math.max(2, (m.sales / soldMax) * 100)}%` }} /></span><small>{pct(m.sales, t?.sales || 0)}</small></td>
                 </tr>
-              )) : <tr><td colSpan={anyCash ? 13 : 9} className="nx-empty">No sales in these dates</td></tr>}
+              )) : <tr><td colSpan={anyCash ? 12 : 8} className="nx-empty">No sales in these dates</td></tr>}
             </tbody>
             {sold.length > 0 && <tfoot>
               <tr>
-                <td /><td colSpan={5}><b>All {sold.length} machines</b></td>
+                <td /><td colSpan={4}><b>All {sold.length} machines</b></td>
                 <td className="is-num"><b>{num(sum("units"))}</b></td>
                 {anyCash && <><td className="is-num"><b>{num(sum("cash_qty"))}</b></td>
                 <td className="is-num"><b>{num(sum("cashless_qty"))}</b></td></>}
@@ -414,7 +405,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             ))}
           </div>
           <p className="nx-note">{data?.kinds_by === "machine"
-            ? "By machine type: from its name (“Beverage Machine”, “Snack Machine”, CVM, SVM), or set in Sales by Machine."
+            ? "By machine type, from its name (“Beverage Machine”, “Snack Machine”, CVM, SVM)."
             : "By product: from its name (juice, milkshake, cold coffee, soda… are beverages), or set in Sales by Product."}</p>
         </section>
         <TopTable
