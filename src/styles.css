@@ -6651,3 +6651,16 @@ html.theme-barbie .lc-head, html.theme-barbie .lc-avatar, html.theme-barbie .lt-
 .nx-pay-days th, .nx-pay-days td { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
 .nx-pay-days thead th { position: sticky; top: 0; z-index: 1; }
 .nx-pay-days tfoot td { position: sticky; bottom: 0; background: #0e0e10; }
+/* Peak hour cell: solid gold with black text, easy to see */
+.nx-heat td.is-peak { background: linear-gradient(135deg, #fbe08a, #f2c94c) !important; color: #0a0a0b !important; font-weight: 800; box-shadow: none; }
+/* Recharts pop-ups: readable values */
+.nx-page .recharts-tooltip-wrapper .recharts-default-tooltip { background: #141416 !important; }
+.nx-page .recharts-tooltip-item { color: #f2c94c !important; }
+/* Day-by-day table: header row and day column stay solid while scrolling */
+.nx-heat thead th { position: sticky; top: 0; z-index: 2; background: #0e0e10; }
+.nx-heat thead th.nx-sticky { z-index: 3; }
+.nx-heat tbody td.nx-sticky { background: #151517; z-index: 1; }
+/* Hovering a row never hides the peak hour or the heat colours */
+.nx-table.nx-heat tbody tr:hover td.is-peak { background: linear-gradient(135deg, #fff1b8, #f2c94c) !important; color: #0a0a0b !important; }
+.nx-table.nx-grid tbody tr:hover td.nx-sticky { background: #1f1c15 !important; }
+.nx-table.nx-grid tbody tr:hover td[style*="--heat"]:not(.is-peak) { background: var(--heat) !important; box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.04); }

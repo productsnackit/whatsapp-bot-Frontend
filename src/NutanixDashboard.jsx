@@ -48,6 +48,8 @@ const weekdayOf = (d) => new Date(`${d}T00:00:00`).getDay();
 const METHOD = { vend_tokens: ["Vend Tokens", "#f2c94c"], upi: ["UPI", "#efe6cf"], pluxee: ["Pluxee Card", "#c8893a"], cash: ["Cash", "#8a7440"], card: ["Card", "#a0896a"], "": ["Not known", "#4a4438"] };
 const methodName = (m) => METHOD[m]?.[0] || String(m || "Other").toUpperCase();
 const methodColor = (m) => METHOD[m]?.[1] || "#6b6250";
+// Chart pop-ups: dark box, ivory title, bright gold values (always readable, whatever the bar's colour).
+const TIP = { contentStyle: { background: "#141416", border: "1px solid rgba(242,201,76,0.45)", borderRadius: 10, boxShadow: "0 10px 30px rgba(0,0,0,0.5)" }, labelStyle: { color: "#f6f1e3", fontWeight: 600 }, itemStyle: { color: "#f2c94c", fontWeight: 700 } };
 const KIND = { beverage: "Beverages", snack: "Snacks", combo: "Combo & others" };
 const TYPE = { beverage: "Beverage", snack: "Snack", combo: "Combo / other" };
 
@@ -362,7 +364,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           {!payments.length ? <p className="nx-empty-card">How each sale was paid (UPI, Vend Tokens, Pluxee card) comes from the Payment Gateway column of the Wendor Transactions Log.</p> : <div className="nx-pay">
             <ResponsiveContainer width="100%" height={250}>
               <PieChart>
-                <Tooltip formatter={(v, n) => [`${inr(v, 2)} (${pct(v, payTotal)})`, n]} />
+                <Tooltip {...TIP} formatter={(v, n) => [`${inr(v, 2)} (${pct(v, payTotal)})`, n]} />
                 <Pie data={payPie} dataKey="value" nameKey="name" innerRadius="58%" outerRadius="88%" minAngle={5} paddingAngle={1} stroke="#141416" strokeWidth={2} isAnimationActive={false}>
                   {payPie.map((p) => <Cell key={p.name} fill={p.fill} />)}
                 </Pie>
@@ -471,7 +473,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           <ResponsiveContainer width="100%" height={330}>
             <PieChart>
               <Legend verticalAlign="top" iconType="rect" wrapperStyle={{ fontSize: 13 }} />
-              <Tooltip formatter={(v, n) => [`${num(v)} orders (${pct(v, okOrders + failOrders)})`, n]} />
+              <Tooltip {...TIP} formatter={(v, n) => [`${num(v)} orders (${pct(v, okOrders + failOrders)})`, n]} />
               <Pie data={perf} dataKey="value" nameKey="name" startAngle={90} endAngle={-270} outerRadius="85%" stroke="#141416" strokeWidth={2} isAnimationActive={false}
                 label={({ value, cx, cy, midAngle, outerRadius }) => {
                   const r = outerRadius * 0.6;
@@ -493,7 +495,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           <header className="nx-card-head"><h3>Beverages vs Snacks</h3></header>
           <ResponsiveContainer width="100%" height={240}>
             <PieChart>
-              <Tooltip formatter={(v, n) => [`${inr(v, 2)} (${pct(v, kindTotal)})`, n]} />
+              <Tooltip {...TIP} formatter={(v, n) => [`${inr(v, 2)} (${pct(v, kindTotal)})`, n]} />
               <Pie data={kindPie} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="85%" stroke="#141416" strokeWidth={2} isAnimationActive={false}>
                 {kindPie.map((p) => <Cell key={p.name} fill={p.fill} />)}
               </Pie>
@@ -542,7 +544,7 @@ export default function NutanixDashboard({ token, onExpired }) {
               <CartesianGrid vertical={false} stroke="#2a2723" />
               <XAxis dataKey="label" tick={{ fill: "#c9c1aa", fontSize: 12 }} axisLine={{ stroke: "#3a352c" }} tickLine={false} />
               <YAxis tick={{ fill: "#8f8774", fontSize: 11 }} axisLine={false} tickLine={false} width={pm === "sales" ? 64 : 40} tickFormatter={(v) => (pm === "sales" ? `₹${num(Math.round(v))}` : num(v))} />
-              <Tooltip cursor={{ fill: "rgba(242,201,76,0.06)" }} contentStyle={{ background: "#141416", border: "1px solid rgba(242,201,76,0.3)", borderRadius: 10 }} labelStyle={{ color: "#f6f1e3" }} formatter={(v) => [pmShow(v), pm === "sales" ? "Sales" : "Orders"]} labelFormatter={(_, p) => (p?.[0] ? hourLabel(p[0].payload.hour) : "")} />
+              <Tooltip cursor={{ fill: "rgba(242,201,76,0.06)" }} {...TIP} formatter={(v) => [pmShow(v), pm === "sales" ? "Sales" : "Orders"]} labelFormatter={(_, p) => (p?.[0] ? hourLabel(p[0].payload.hour) : "")} />
               <Bar dataKey="value" radius={[4, 4, 0, 0]} isAnimationActive={false}>
                 {hourBars.map((h) => <Cell key={h.hour} fill={h.hour === peakHour?.hour ? BLUE : LIGHT} />)}
               </Bar>
@@ -561,7 +563,7 @@ export default function NutanixDashboard({ token, onExpired }) {
                   return (
                     <tr key={d}>
                       <td className="nx-sticky"><b>{shortDay(d)}</b><small>{WEEKDAYS[weekdayOf(d)]}</small></td>
-                      {cells.map((v, i) => <td key={hourCols[i]} className={`is-num${i === best && v ? " is-peak" : ""}`} style={v ? { background: `rgba(242,201,76,${0.05 + 0.55 * (v / heatMax)})` } : undefined} title={`${dateLabel(d)} · ${hourLabel(hourCols[i])}: ${pmShow(v)}`}>{v ? (pm === "sales" ? num(Math.round(v)) : num(v)) : "–"}</td>)}
+                      {cells.map((v, i) => <td key={hourCols[i]} className={`is-num${i === best && v ? " is-peak" : ""}`} style={v ? { "--heat": `rgba(242,201,76,${0.05 + 0.55 * (v / heatMax)})`, background: `rgba(242,201,76,${0.05 + 0.55 * (v / heatMax)})` } : undefined} title={`${dateLabel(d)} · ${hourLabel(hourCols[i])}: ${pmShow(v)}`}>{v ? (pm === "sales" ? num(Math.round(v)) : num(v)) : "–"}</td>)}
                       <td className="is-num"><b className="nx-gold">{cells[best] ? hourLabel(hourCols[best]) : "—"}</b></td>
                     </tr>
                   );
@@ -584,7 +586,7 @@ export default function NutanixDashboard({ token, onExpired }) {
                 <CartesianGrid vertical={false} stroke="#2a2723" />
                 <XAxis dataKey="name" tick={{ fill: "#c9c1aa", fontSize: 12 }} axisLine={{ stroke: "#3a352c" }} tickLine={false} />
                 <YAxis tick={{ fill: "#8f8774", fontSize: 11 }} axisLine={false} tickLine={false} width={pm === "sales" ? 64 : 40} tickFormatter={(v) => (pm === "sales" ? `₹${num(Math.round(v))}` : num(Math.round(v)))} />
-                <Tooltip cursor={{ fill: "rgba(242,201,76,0.06)" }} contentStyle={{ background: "#141416", border: "1px solid rgba(242,201,76,0.3)", borderRadius: 10 }} labelStyle={{ color: "#f6f1e3" }} formatter={(v, _, p) => [`${pmShow(Math.round(v))} a day (${p.payload.days} ${p.payload.days === 1 ? "day" : "days"})`, "Average"]} />
+                <Tooltip cursor={{ fill: "rgba(242,201,76,0.06)" }} {...TIP} formatter={(v, _, p) => [`${pmShow(Math.round(v))} a day (${p.payload.days} ${p.payload.days === 1 ? "day" : "days"})`, "Average"]} />
                 <Bar dataKey="value" radius={[4, 4, 0, 0]} isAnimationActive={false}>
                   {weekdays.map((w) => <Cell key={w.name} fill={w.name === bestWeekday.name ? BLUE : LIGHT} />)}
                 </Bar>
@@ -647,7 +649,7 @@ export default function NutanixDashboard({ token, onExpired }) {
                           <td className="nx-sticky"><b>{i + 1}. {p.name}</b>{p.brand && <small>{p.brand}</small>}</td>
                           {topCols.map((c) => {
                             const v = values[c] || 0;
-                            return <td key={c} className="is-num" style={v ? { background: `rgba(242,201,76,${0.04 + 0.3 * (v / max)})` } : undefined} title={`${p.name} · ${topView === "day" ? dateLabel(c) : monthLabel(c)}: ${topMeasure === "sales" ? inr(v, 2) : `${num(v)} sold`}`}>{topShow(v)}</td>;
+                            return <td key={c} className="is-num" style={v ? { "--heat": `rgba(242,201,76,${0.04 + 0.3 * (v / max)})`, background: `rgba(242,201,76,${0.04 + 0.3 * (v / max)})` } : undefined} title={`${p.name} · ${topView === "day" ? dateLabel(c) : monthLabel(c)}: ${topMeasure === "sales" ? inr(v, 2) : `${num(v)} sold`}`}>{topShow(v)}</td>;
                           })}
                           <td className="is-num"><b>{topShow(total)}</b></td>
                         </tr>
@@ -736,7 +738,7 @@ export default function NutanixDashboard({ token, onExpired }) {
                     <td className="nx-sticky"><b>{m.id}</b><small>{m.name}</small></td>
                     {gridCols.map((c) => {
                       const v = values[c] || 0;
-                      return <td key={c} className="is-num" style={v ? { background: `rgba(242,201,76,${0.04 + 0.3 * (v / gridMax)})` } : undefined} title={`${m.name} · ${gridView === "day" ? dateLabel(c) : monthLabel(c)}: ${inr(v, 2)}`}>{v ? num(Math.round(v)) : "–"}</td>;
+                      return <td key={c} className="is-num" style={v ? { "--heat": `rgba(242,201,76,${0.04 + 0.3 * (v / gridMax)})`, background: `rgba(242,201,76,${0.04 + 0.3 * (v / gridMax)})` } : undefined} title={`${m.name} · ${gridView === "day" ? dateLabel(c) : monthLabel(c)}: ${inr(v, 2)}`}>{v ? num(Math.round(v)) : "–"}</td>;
                     })}
                     <td className="is-num"><b>{num(Math.round(total))}</b></td>
                   </tr>
