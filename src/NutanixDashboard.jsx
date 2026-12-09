@@ -41,6 +41,9 @@ const hourLabel = (h) => {
   const name = (x) => `${((x + 11) % 12) + 1} ${x < 12 || x === 24 ? "AM" : "PM"}`;
   return `${name(h)}–${name(h + 1)}`.replace(/ AM–(\d+) AM/, "–$1 AM").replace(/ PM–(\d+) PM/, "–$1 PM");
 };
+const shortHour = (h) => `${((h + 11) % 12) + 1}${h < 12 ? "a" : "p"}`;
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const weekdayOf = (d) => new Date(`${d}T00:00:00`).getDay();
 const KIND = { beverage: "Beverages", snack: "Snacks", combo: "Combo & others" };
 const TYPE = { beverage: "Beverage", snack: "Snack", combo: "Combo / other" };
 
@@ -102,6 +105,7 @@ export default function NutanixDashboard({ token, onExpired }) {
   const [allProducts, setAllProducts] = useState(false);
   const [topBy, setTopBy] = useState("day");
   const [topMeasure, setTopMeasure] = useState("sales");
+  const [peakMeasure, setPeakMeasure] = useState("sales");
   const fileInput = useRef(null);
 
   const range = preset === "custom" ? custom : rangeFor(preset, istToday());
@@ -197,6 +201,32 @@ export default function NutanixDashboard({ token, onExpired }) {
   const topCols = topView === "day" ? (data?.daily || []).map((d) => d.date) : topMonths;
   const topValues = (p) => (topView === "day" ? (topMeasure === "sales" ? p.days : p.days_qty) : (topMeasure === "sales" ? p.months : p.months_qty)) || {};
   const topShow = (v) => (v ? num(Math.round(v)) : "–");
+  // Peak hours (from each sale's time) and peak days.
+  const pm = peakMeasure;
+  const pmShow = (v) => (pm === "sales" ? inr(v) : `${num(v)} orders`);
+  const hours = data?.hours || [];
+  const hasHours = hours.some((h) => h.orders);
+  const usedHours = hasHours ? hours.filter((h) => h.orders).map((h) => h.hour) : [];
+  const hourCols = usedHours.length ? Array.from({ length: Math.max(...usedHours) - Math.min(...usedHours) + 1 }, (_, i) => Math.min(...usedHours) + i) : [];
+  const hourBars = hourCols.map((h) => ({ hour: h, label: shortHour(h), value: hours[h]?.[pm] || 0 }));
+  const peakHour = hourBars.reduce((a, b) => (b.value > (a?.value || 0) ? b : a), null);
+  const dayHour = new Map((data?.day_hours || []).map((r) => [`${r.date}|${r.hour}`, r]));
+  const hourDays = [...new Set((data?.day_hours || []).map((r) => r.date))].sort();
+  const heatMax = Math.max(1, ...(data?.day_hours || []).map((r) => r[pm]));
+  const salesDays = (data?.daily || []).filter((d) => d.total || d.orders);
+  const dayValue = (d) => (pm === "sales" ? d.total : d.orders);
+  const weekdays = WEEKDAYS.map((name, i) => {
+    const list = salesDays.filter((d) => weekdayOf(d.date) === i);
+    return { name, days: list.length, value: list.length ? list.reduce((x, d) => x + dayValue(d), 0) / list.length : 0 };
+  });
+  const bestWeekday = weekdays.reduce((a, b) => (b.value > a.value ? b : a), weekdays[0]);
+  const topDays = [...salesDays].sort((a, b) => dayValue(b) - dayValue(a)).slice(0, 7);
+  const peakPills = (
+    <div className="nx-pills is-small">
+      <button type="button" className={pm === "sales" ? "is-on" : ""} onClick={() => setPeakMeasure("sales")}>₹ Sales</button>
+      <button type="button" className={pm === "orders" ? "is-on" : ""} onClick={() => setPeakMeasure("orders")}>Orders</button>
+    </div>
+  );
   const setProductType = async (key, kind) => {
     try { await API.patch(`/nutanix/products/${encodeURIComponent(key)}`, { kind }, { headers }); load(); } catch { setError("Could not save the product type"); }
   };
@@ -426,6 +456,85 @@ export default function NutanixDashboard({ token, onExpired }) {
           showing={more.snack}
           onMore={() => setMore((m) => ({ ...m, snack: !m.snack }))}
         />
+      </div>
+
+      <section className="nx-card">
+        <header className="nx-card-head nx-sbp-head">
+          <h3>Peak Hours <small>{hasHours && peakHour ? `busiest: ${hourLabel(peakHour.hour)}` : ""}</small></h3>
+          {hasHours && peakPills}
+        </header>
+        {!hasHours ? <p className="nx-empty-card">Peak hours come from the time of each sale, in the Wendor transactions report. Upload it to see the busiest hours, day by day.</p> : <>
+          <ResponsiveContainer width="100%" height={230}>
+            <BarChart data={hourBars} margin={{ top: 22, right: 8, left: 8, bottom: 0 }}>
+              <CartesianGrid vertical={false} stroke="#2a2723" />
+              <XAxis dataKey="label" tick={{ fill: "#c9c1aa", fontSize: 12 }} axisLine={{ stroke: "#3a352c" }} tickLine={false} />
+              <YAxis tick={{ fill: "#8f8774", fontSize: 11 }} axisLine={false} tickLine={false} width={pm === "sales" ? 64 : 40} tickFormatter={(v) => (pm === "sales" ? `₹${num(Math.round(v))}` : num(v))} />
+              <Tooltip cursor={{ fill: "rgba(242,201,76,0.06)" }} contentStyle={{ background: "#141416", border: "1px solid rgba(242,201,76,0.3)", borderRadius: 10 }} labelStyle={{ color: "#f6f1e3" }} formatter={(v) => [pmShow(v), pm === "sales" ? "Sales" : "Orders"]} labelFormatter={(_, p) => (p?.[0] ? hourLabel(p[0].payload.hour) : "")} />
+              <Bar dataKey="value" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+                {hourBars.map((h) => <Cell key={h.hour} fill={h.hour === peakHour?.hour ? BLUE : LIGHT} />)}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <h4 className="nx-subhead">Day by day</h4>
+          <div className="nx-table-wrap is-wide">
+            <table className="nx-table nx-grid nx-heat">
+              <thead>
+                <tr><th className="nx-sticky">Day</th>{hourCols.map((h) => <th key={h} className="is-num">{shortHour(h)}</th>)}<th className="is-num">Peak hour</th></tr>
+              </thead>
+              <tbody>
+                {hourDays.map((d) => {
+                  const cells = hourCols.map((h) => dayHour.get(`${d}|${h}`)?.[pm] || 0);
+                  const best = cells.indexOf(Math.max(...cells));
+                  return (
+                    <tr key={d}>
+                      <td className="nx-sticky"><b>{shortDay(d)}</b><small>{WEEKDAYS[weekdayOf(d)]}</small></td>
+                      {cells.map((v, i) => <td key={hourCols[i]} className={`is-num${i === best && v ? " is-peak" : ""}`} style={v ? { background: `rgba(242,201,76,${0.05 + 0.55 * (v / heatMax)})` } : undefined} title={`${dateLabel(d)} · ${hourLabel(hourCols[i])}: ${pmShow(v)}`}>{v ? (pm === "sales" ? num(Math.round(v)) : num(v)) : "–"}</td>)}
+                      <td className="is-num"><b className="nx-gold">{cells[best] ? hourLabel(hourCols[best]) : "—"}</b></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>}
+      </section>
+
+      <div className="nx-row is-two">
+        <section className="nx-card">
+          <header className="nx-card-head nx-sbp-head">
+            <h3>Peak Days <small>{salesDays.length && bestWeekday.value ? `busiest: ${bestWeekday.name}` : ""}</small></h3>
+            {salesDays.length > 0 && peakPills}
+          </header>
+          {!salesDays.length ? <p className="nx-empty-card">Peak days come from day-by-day sales, in the Wendor transactions report.</p> : <>
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={weekdays} margin={{ top: 22, right: 8, left: 8, bottom: 0 }}>
+                <CartesianGrid vertical={false} stroke="#2a2723" />
+                <XAxis dataKey="name" tick={{ fill: "#c9c1aa", fontSize: 12 }} axisLine={{ stroke: "#3a352c" }} tickLine={false} />
+                <YAxis tick={{ fill: "#8f8774", fontSize: 11 }} axisLine={false} tickLine={false} width={pm === "sales" ? 64 : 40} tickFormatter={(v) => (pm === "sales" ? `₹${num(Math.round(v))}` : num(Math.round(v)))} />
+                <Tooltip cursor={{ fill: "rgba(242,201,76,0.06)" }} contentStyle={{ background: "#141416", border: "1px solid rgba(242,201,76,0.3)", borderRadius: 10 }} labelStyle={{ color: "#f6f1e3" }} formatter={(v, _, p) => [`${pmShow(Math.round(v))} a day (${p.payload.days} ${p.payload.days === 1 ? "day" : "days"})`, "Average"]} />
+                <Bar dataKey="value" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+                  {weekdays.map((w) => <Cell key={w.name} fill={w.name === bestWeekday.name ? BLUE : LIGHT} />)}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+            <p className="nx-note">Average {pm === "sales" ? "sales" : "orders"} on each day of the week, in these dates.</p>
+          </>}
+        </section>
+        <section className="nx-card nx-table-card">
+          <header className="nx-card-head"><h3>Busiest Days</h3></header>
+          {!topDays.length ? <p className="nx-empty-card">Day-by-day sales come from the Wendor transactions report.</p> : (
+            <div className="nx-table-wrap">
+              <table className="nx-table">
+                <thead><tr><th>#</th><th>Date</th><th>Day</th><th className="is-num">Orders</th><th className="is-num">Sales(₹)</th></tr></thead>
+                <tbody>
+                  {topDays.map((d, i) => (
+                    <tr key={d.date}><td className="nx-rank">{i + 1}</td><td><b className={i === 0 ? "nx-gold" : ""}>{dateLabel(d.date)}</b></td><td>{WEEKDAYS[weekdayOf(d.date)]}</td><td className="is-num">{num(d.orders)}</td><td className="is-num"><b>{num(Math.round(d.total))}</b></td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
 
       {(beverages.length > 0 || snacks.length > 0) && <section className="nx-card">

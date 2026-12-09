@@ -62,8 +62,8 @@ export default function NutanixApp() {
     return (
       <div className="nxa-login">
         <form className="nxa-login-card" onSubmit={login}>
-          <img src="/brand-mark.png" alt="Snackit" />
-          <h1>Snackit Vending Machines</h1>
+          <span className="nxa-mark is-big"><img src="/brand-mark.png" alt="Snackit" /></span>
+          <h1><span className="nxa-snackit">Snackit</span> <span className="nxa-rest">Vending Machines</span></h1>
           <p>Nutanix · Sales &amp; machine performance</p>
           <input placeholder="Username" autoComplete="username" value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} />
           <input placeholder="Password" type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
@@ -78,8 +78,8 @@ export default function NutanixApp() {
     <div className="nxa-shell">
       <header className="nxa-bar">
         <div className="nxa-bar-brand">
-          <img src="/brand-mark.png" alt="Snackit" />
-          <div><h1>Snackit Vending Machines</h1><p>Nutanix · sales &amp; performance of every machine across the Nutanix floors</p></div>
+          <span className="nxa-mark"><img src="/brand-mark.png" alt="Snackit" /></span>
+          <div><h1><span className="nxa-snackit">Snackit</span> <span className="nxa-rest">Vending Machines</span></h1><p>Nutanix · sales &amp; performance of every machine across the Nutanix floors</p></div>
         </div>
         <div className="nxa-bar-user">{name && <span>{name}</span>}<button type="button" onClick={logout}>Log out</button></div>
       </header>
