@@ -6591,3 +6591,6 @@ html.theme-barbie .lc-head, html.theme-barbie .lc-avatar, html.theme-barbie .lt-
 .nx-find:focus { border-color: rgba(242, 201, 76, 0.6); }
 .nx-sbp .nx-sbm-name { min-width: 280px; white-space: normal; }
 @media (max-width: 700px) { .nx-find { min-width: 0; width: 100%; } .nx-sbp-tools { width: 100%; } }
+.nx-top15 + .nx-top15 { margin-top: 22px; }
+.nx-top15 h4 { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--nx-gold); }
+.nx-top15 .nx-sticky { min-width: 260px; }

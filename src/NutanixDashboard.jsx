@@ -100,6 +100,8 @@ export default function NutanixDashboard({ token, onExpired }) {
   const [productFind, setProductFind] = useState("");
   const [productKind, setProductKind] = useState("all");
   const [allProducts, setAllProducts] = useState(false);
+  const [topBy, setTopBy] = useState("day");
+  const [topMeasure, setTopMeasure] = useState("sales");
   const fileInput = useRef(null);
 
   const range = preset === "custom" ? custom : rangeFor(preset, istToday());
@@ -192,6 +194,12 @@ export default function NutanixDashboard({ token, onExpired }) {
   const find = productFind.trim().toLowerCase();
   const productRows = products.filter((p) => (productKind === "all" || p.kind === productKind) && (!find || `${p.name} ${p.brand || ""} ${p.code || ""}`.toLowerCase().includes(find)));
   const productShown = allProducts ? productRows : productRows.slice(0, 25);
+  // Top 15 beverages and snacks, date wise or month wise.
+  const topView = noDays ? "month" : topBy;
+  const topMonths = [...new Set([...(data?.monthly || []).map((m) => m.month), ...products.flatMap((p) => Object.keys(p.months || {}))])].sort();
+  const topCols = topView === "day" ? (data?.daily || []).map((d) => d.date) : topMonths;
+  const topValues = (p) => (topView === "day" ? (topMeasure === "sales" ? p.days : p.days_qty) : (topMeasure === "sales" ? p.months : p.months_qty)) || {};
+  const topShow = (v) => (v ? num(Math.round(v)) : "–");
   const setProductType = async (key, kind) => {
     try { await API.patch(`/nutanix/products/${encodeURIComponent(key)}`, { kind }, { headers }); load(); } catch { setError("Could not save the product type"); }
   };
@@ -316,7 +324,7 @@ export default function NutanixDashboard({ token, onExpired }) {
                       {Object.entries(TYPE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
                   </td>
-                  <td>{m.location || (/pune/i.test(m.name) ? "Pune" : "—")}</td>
+                  <td>{m.location || (/pune/i.test(m.name) ? "Pune" : "Bangalore")}</td>
                   <td>{m.supervisor || "—"}</td>
                   <td className="is-num">{num(m.units)}</td>
                   {anyCash && <><td className="is-num">{num(m.cash_qty)}</td>
@@ -412,22 +420,81 @@ export default function NutanixDashboard({ token, onExpired }) {
         <TopTable
           title="Top Selling Beverages"
           columns={productColumns}
-          rows={more.beverage ? beverages : beverages.slice(0, 5)}
+          rows={more.beverage ? beverages.slice(0, 15) : beverages.slice(0, 5)}
           empty={t?.sales ? "Product sales come from the transactions report" : "No beverages sold in these dates"}
-          more={beverages.length > 5 ? "View More Beverages" : ""}
+          more={beverages.length > 5 ? "View Top 15 Beverages" : ""}
           showing={more.beverage}
           onMore={() => setMore((m) => ({ ...m, beverage: !m.beverage }))}
         />
         <TopTable
           title="Top Selling Snacks"
           columns={productColumns}
-          rows={more.snack ? snacks : snacks.slice(0, 5)}
+          rows={more.snack ? snacks.slice(0, 15) : snacks.slice(0, 5)}
           empty={t?.sales ? "Product sales come from the transactions report" : "No snacks sold in these dates"}
-          more={snacks.length > 5 ? "View More Snacks" : ""}
+          more={snacks.length > 5 ? "View Top 15 Snacks" : ""}
           showing={more.snack}
           onMore={() => setMore((m) => ({ ...m, snack: !m.snack }))}
         />
       </div>
+
+      {(beverages.length > 0 || snacks.length > 0) && <section className="nx-card">
+        <header className="nx-card-head nx-sbp-head">
+          <h3>Top 15 Beverages &amp; Snacks {topView === "day" ? "date wise" : "month wise"} <small>{topMeasure === "sales" ? "Revenue (₹)" : "Quantity sold"}</small></h3>
+          <div className="nx-sbp-tools">
+            <div className="nx-pills is-small">
+              <button type="button" className={topMeasure === "sales" ? "is-on" : ""} onClick={() => setTopMeasure("sales")}>₹ Sales</button>
+              <button type="button" className={topMeasure === "qty" ? "is-on" : ""} onClick={() => setTopMeasure("qty")}>Quantity</button>
+            </div>
+            <div className="nx-pills is-small">
+              <button type="button" className={topView === "day" ? "is-on" : ""} onClick={() => setTopBy("day")} disabled={noDays} title={noDays ? "No day-by-day sales in these dates" : ""}>Date wise</button>
+              <button type="button" className={topView === "month" ? "is-on" : ""} onClick={() => setTopBy("month")}>Monthly</button>
+            </div>
+          </div>
+        </header>
+        {[["Beverages", beverages.slice(0, 15)], ["Snacks", snacks.slice(0, 15)]].map(([title, list]) => {
+          const max = Math.max(1, ...list.flatMap((p) => topCols.map((c) => topValues(p)[c] || 0)));
+          return (
+            <div key={title} className="nx-top15">
+              <h4>Top 15 {title}</h4>
+              <div className="nx-table-wrap is-wide">
+                <table className="nx-table nx-grid">
+                  <thead>
+                    <tr>
+                      <th className="nx-sticky">#  {title.slice(0, -1)}</th>
+                      {topCols.map((c) => <th key={c} className="is-num">{topView === "day" ? shortDay(c) : monthLabel(c)}</th>)}
+                      <th className="is-num">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.length ? list.map((p, i) => {
+                      const values = topValues(p);
+                      const total = topCols.reduce((x, c) => x + (values[c] || 0), 0);
+                      return (
+                        <tr key={p.key}>
+                          <td className="nx-sticky"><b>{i + 1}. {p.name}</b>{p.brand && <small>{p.brand}</small>}</td>
+                          {topCols.map((c) => {
+                            const v = values[c] || 0;
+                            return <td key={c} className="is-num" style={v ? { background: `rgba(242,201,76,${0.04 + 0.3 * (v / max)})` } : undefined} title={`${p.name} · ${topView === "day" ? dateLabel(c) : monthLabel(c)}: ${topMeasure === "sales" ? inr(v, 2) : `${num(v)} sold`}`}>{topShow(v)}</td>;
+                          })}
+                          <td className="is-num"><b>{topShow(total)}</b></td>
+                        </tr>
+                      );
+                    }) : <tr><td colSpan={topCols.length + 2} className="nx-empty">No {title.toLowerCase()} sold in these dates</td></tr>}
+                  </tbody>
+                  {list.length > 0 && <tfoot>
+                    <tr>
+                      <td className="nx-sticky"><b>Top 15 together</b></td>
+                      {topCols.map((c) => <td key={c} className="is-num"><b>{topShow(list.reduce((x, p) => x + (topValues(p)[c] || 0), 0))}</b></td>)}
+                      <td className="is-num"><b>{topShow(list.reduce((x, p) => x + topCols.reduce((y, c) => y + (topValues(p)[c] || 0), 0), 0))}</b></td>
+                    </tr>
+                  </tfoot>}
+                </table>
+              </div>
+            </div>
+          );
+        })}
+        {noDays && <p className="nx-note">Only month totals in these dates (Sales By Product report), so it shows month wise. Date wise fills in once day-by-day sales (the transactions report) are uploaded.</p>}
+      </section>}
 
       {products.length > 0 && <section className="nx-card">
         <header className="nx-card-head nx-sbp-head">
