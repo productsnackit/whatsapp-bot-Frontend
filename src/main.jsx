@@ -10,6 +10,8 @@ const orderToken = new URLSearchParams(window.location.search).get('order')
 const buyToken = new URLSearchParams(window.location.search).get('buy')
 // Company admins' own login and shop (/?shop): ClientPortal.jsx.
 const shopPortal = new URLSearchParams(window.location.search).has('shop')
+// The Nutanix dashboard on its own link (/?nutanix or /nutanix): NutanixApp.jsx.
+const nutanixPage = new URLSearchParams(window.location.search).has('nutanix') || /^\/nutanix\/?$/i.test(window.location.pathname)
 
 // iPhone Safari only shows :active (pressed) styles once the page listens for touches.
 document.addEventListener('touchstart', () => {}, { passive: true })
@@ -24,7 +26,10 @@ if ('serviceWorker' in navigator) {
 startAutoUpdate()
 
 const root = createRoot(document.getElementById('root'))
-if (buyToken) {
+if (nutanixPage) {
+  document.title = 'Nutanix · Business Dashboard'
+  import('./NutanixApp.jsx').then(({ default: NutanixApp }) => root.render(<StrictMode><NutanixApp /></StrictMode>))
+} else if (buyToken) {
   import('./PublicBuyer.jsx').then(({ default: PublicBuyer }) => root.render(<StrictMode><PublicBuyer token={buyToken} /></StrictMode>))
 } else if (shopPortal) {
   import('./ClientPortal.jsx').then(({ default: ClientPortal }) => root.render(<StrictMode><ClientPortal /></StrictMode>))

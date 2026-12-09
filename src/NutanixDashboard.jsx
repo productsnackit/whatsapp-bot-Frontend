@@ -79,7 +79,7 @@ function TopTable({ title, columns, rows, empty, more, onMore, showing }) {
   );
 }
 
-export default function NutanixDashboard({ token }) {
+export default function NutanixDashboard({ token, onExpired }) {
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
   const [preset, setPreset] = useState("9d");
   const [custom, setCustom] = useState(() => rangeFor("9d", istToday()));
@@ -101,12 +101,13 @@ export default function NutanixDashboard({ token }) {
     try {
       setData((await API.get("/nutanix/overview", { headers, params: range })).data);
     } catch (err) {
+      if (err.response?.status === 401 && onExpired) { onExpired(); return; }
       setError(err.response?.data?.error || "Could not load the Nutanix dashboard");
     } finally {
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [headers, range.from, range.to]);
+  }, [headers, range.from, range.to, onExpired]);
   useEffect(() => { const timer = setTimeout(load, 0); return () => clearTimeout(timer); }, [load]);
 
   const upload = async (files) => {
