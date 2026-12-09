@@ -3,7 +3,7 @@ import axios from "axios";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 /* Nutanix dashboard: Nutanix's machines on their own (not in Live Stock / Sale Data), laid out like
-   the vNetra business dashboard. Filled by uploading the Wendor transactions report (the scheduled
+   the vNetra business dashboard. Filled by uploading the Wendor Transactions Log (CSV) (the scheduled
    report emails). See nutanixDashboard.js on the server. */
 
 const API = axios.create({ baseURL: "https://whatsapp-bot-backend-b3nb.onrender.com" });
@@ -132,19 +132,22 @@ export default function NutanixDashboard({ token, onExpired }) {
     const done = [];
     try {
       for (const file of files) {
+        // A CSV (the Transactions Log, ~17 MB a month) is sent compressed: about a tenth of the size.
+        const gzip = /\.csv$/i.test(file.name) && typeof CompressionStream !== "undefined";
+        const blob = gzip ? await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).blob() : file;
         const data64 = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
           reader.onerror = reject;
-          reader.readAsDataURL(file);
+          reader.readAsDataURL(blob);
         });
-        const result = (await API.post("/nutanix/upload", { file: { name: file.name, data: data64 } }, { headers })).data;
+        const result = (await API.post("/nutanix/upload", { file: { name: file.name, data: data64, gzip } }, { headers, timeout: 180000 })).data;
         const when = result.day_from === result.day_to ? dateLabel(result.day_from) : `${dateLabel(result.day_from)} – ${dateLabel(result.day_to)}`;
         done.push(result.report === "sales_by_product"
           ? `Sales By Product, ${when}: ${inr(result.sales)} · ${num(result.sold)} items · ${num(result.products)} products`
           : result.report === "sales_by_machine"
           ? `Sales By Machine, ${when}: ${inr(result.sales)} · ${num(result.sold)} items · ${result.machines} machines`
-          : `${file.name}: ${when}, ${num(result.sold)} items sold, ${num(result.failed)} failed, ${result.machines} machines`);
+          : `Transactions, ${when}: ${inr(result.sales)} · ${num(result.sold)} items sold · ${num(result.failed)} failed vends · ${result.machines} machines`);
       }
       setNotice(`✅ Uploaded. ${done.join(" · ")}`);
       load();
@@ -262,7 +265,7 @@ export default function NutanixDashboard({ token, onExpired }) {
 
       {error && <div className="nx-alert is-error">{error}</div>}
       {notice && <div className="nx-alert">{notice}</div>}
-      {data && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. Upload a Wendor report from the scheduled report email (Sales By Machine or Sales By Product PDF / Excel, or the transactions Excel) with <b>⬆ Upload Wendor report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
+      {data && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. Upload a Wendor report from the scheduled report email (the Transactions Log CSV for day-by-day and hourly figures, and the Sales By Machine / Sales By Product PDFs) with <b>⬆ Upload Wendor report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
 
       <section className="nx-card nx-strip">
         <div className="nx-pills">
@@ -387,14 +390,14 @@ export default function NutanixDashboard({ token, onExpired }) {
           title="Top Selling Products"
           columns={productColumns}
           rows={more.products ? products.slice(0, 20) : products.slice(0, 5)}
-          empty={t?.sales ? "Product sales come from the transactions report" : "No sales in these dates"}
+          empty={t?.sales ? "Product sales come from the Transactions Log" : "No sales in these dates"}
           more={products.length > 5 ? "View Top 20 Products" : ""}
           showing={more.products}
           onMore={() => setMore((m) => ({ ...m, products: !m.products }))}
         />
         <section className="nx-card">
           <header className="nx-card-head"><h3>Machine Performance</h3></header>
-          {okOrders + failOrders === 0 ? <p className="nx-empty-card">Successful and failed vends come from the transactions report.</p> : <>
+          {okOrders + failOrders === 0 ? <p className="nx-empty-card">Successful and failed vends come from the Transactions Log.</p> : <>
           <ResponsiveContainer width="100%" height={330}>
             <PieChart>
               <Legend verticalAlign="top" iconType="rect" wrapperStyle={{ fontSize: 13 }} />
@@ -442,7 +445,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           title="Top Selling Beverages"
           columns={productColumns}
           rows={more.beverage ? beverages.slice(0, 15) : beverages.slice(0, 5)}
-          empty={t?.sales ? "Product sales come from the transactions report" : "No beverages sold in these dates"}
+          empty={t?.sales ? "Product sales come from the Transactions Log" : "No beverages sold in these dates"}
           more={beverages.length > 5 ? "View Top 15 Beverages" : ""}
           showing={more.beverage}
           onMore={() => setMore((m) => ({ ...m, beverage: !m.beverage }))}
@@ -451,7 +454,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           title="Top Selling Snacks"
           columns={productColumns}
           rows={more.snack ? snacks.slice(0, 15) : snacks.slice(0, 5)}
-          empty={t?.sales ? "Product sales come from the transactions report" : "No snacks sold in these dates"}
+          empty={t?.sales ? "Product sales come from the Transactions Log" : "No snacks sold in these dates"}
           more={snacks.length > 5 ? "View Top 15 Snacks" : ""}
           showing={more.snack}
           onMore={() => setMore((m) => ({ ...m, snack: !m.snack }))}
@@ -463,7 +466,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           <h3>Peak Hours <small>{hasHours && peakHour ? `busiest: ${hourLabel(peakHour.hour)}` : ""}</small></h3>
           {hasHours && peakPills}
         </header>
-        {!hasHours ? <p className="nx-empty-card">Peak hours come from the time of each sale, in the Wendor transactions report. Upload it to see the busiest hours, day by day.</p> : <>
+        {!hasHours ? <p className="nx-empty-card">Peak hours come from the time of each sale, in the Wendor Transactions Log (CSV). Upload it to see the busiest hours, day by day.</p> : <>
           <ResponsiveContainer width="100%" height={230}>
             <BarChart data={hourBars} margin={{ top: 22, right: 8, left: 8, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="#2a2723" />
@@ -505,7 +508,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             <h3>Peak Days <small>{salesDays.length && bestWeekday.value ? `busiest: ${bestWeekday.name}` : ""}</small></h3>
             {salesDays.length > 0 && peakPills}
           </header>
-          {!salesDays.length ? <p className="nx-empty-card">Peak days come from day-by-day sales, in the Wendor transactions report.</p> : <>
+          {!salesDays.length ? <p className="nx-empty-card">Peak days come from day-by-day sales, in the Wendor Transactions Log (CSV).</p> : <>
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={weekdays} margin={{ top: 22, right: 8, left: 8, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="#2a2723" />
@@ -522,7 +525,7 @@ export default function NutanixDashboard({ token, onExpired }) {
         </section>
         <section className="nx-card nx-table-card">
           <header className="nx-card-head"><h3>Busiest Days</h3></header>
-          {!topDays.length ? <p className="nx-empty-card">Day-by-day sales come from the Wendor transactions report.</p> : (
+          {!topDays.length ? <p className="nx-empty-card">Day-by-day sales come from the Wendor Transactions Log (CSV).</p> : (
             <div className="nx-table-wrap">
               <table className="nx-table">
                 <thead><tr><th>#</th><th>Date</th><th>Day</th><th className="is-num">Orders</th><th className="is-num">Sales(₹)</th></tr></thead>
@@ -593,7 +596,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             </div>
           );
         })}
-        {noDays && <p className="nx-note">Only month totals in these dates (Sales By Product report), so it shows month wise. Date wise fills in once day-by-day sales (the transactions report) are uploaded.</p>}
+        {noDays && <p className="nx-note">Only month totals in these dates (Sales By Product report), so it shows month wise. Date wise fills in once day-by-day sales (the Transactions Log) are uploaded.</p>}
       </section>}
 
       {products.length > 0 && <section className="nx-card">
