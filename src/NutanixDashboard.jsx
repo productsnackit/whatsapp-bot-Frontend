@@ -365,9 +365,9 @@ export default function NutanixDashboard({ token, onExpired }) {
         <TopTable
           title="Top Selling Products"
           columns={productColumns}
-          rows={more.products ? products : products.slice(0, 5)}
+          rows={more.products ? products.slice(0, 20) : products.slice(0, 5)}
           empty={t?.sales ? "Product sales come from the transactions report" : "No sales in these dates"}
-          more={products.length > 5 ? "View More Products" : ""}
+          more={products.length > 5 ? "View Top 20 Products" : ""}
           showing={more.products}
           onMore={() => setMore((m) => ({ ...m, products: !m.products }))}
         />
