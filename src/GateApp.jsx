@@ -91,7 +91,44 @@ function Camera({ facing: startFacing = "user", photo, onPhoto, label = "Photo" 
   );
 }
 
-function Header({ onHome, title }) {
+/* Keep the screen on while the gate app is open (it only sleeps with the power button).
+   The browser lets go of the lock when the app is hidden or the screen is switched off, so it is
+   taken again whenever the app comes back and on any touch. */
+function useScreenAwake() {
+  const [awake, setAwake] = useState(null); // null = checking, true = on, false = not possible here
+  useEffect(() => {
+    if (!("wakeLock" in navigator)) { setAwake(false); return undefined; }
+    let lock = null;
+    let stopped = false;
+    const take = async () => {
+      if (stopped || document.visibilityState !== "visible" || (lock && !lock.released)) return;
+      try {
+        lock = await navigator.wakeLock.request("screen");
+        setAwake(true);
+        lock.addEventListener("release", () => { if (!stopped && document.visibilityState === "visible") setTimeout(take, 1000); });
+      } catch {
+        setAwake(false);
+      }
+    };
+    take();
+    const again = () => take();
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
+    window.addEventListener("pointerdown", again);
+    const t = setInterval(again, 60000);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
+      window.removeEventListener("pointerdown", again);
+      lock?.release().catch(() => {});
+    };
+  }, []);
+  return awake;
+}
+
+function Header({ onHome, title, awake }) {
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
   return (
@@ -104,7 +141,11 @@ function Header({ onHome, title }) {
         <b>{now.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</b>
         <span>{now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span>
       </div>
-      <div className="gt-bar-user"><span>🔒 Gate tablet</span></div>
+      <div className="gt-bar-user">
+        {awake === true && <span className="gt-awake" title="This screen will not go to sleep while the gate app is open">☀️ Screen stays on</span>}
+        {awake === false && <span className="gt-awake is-off" title="This browser can't keep the screen on. Open the app in Chrome, or set the tablet's screen timeout to Never.">🌙 Screen may sleep</span>}
+        <span>🔒 Gate tablet</span>
+      </div>
     </header>
   );
 }
@@ -344,6 +385,7 @@ function Stock({ api, today, onDone, onBack }) {
 
 function Tablet({ tabletKey, onBadKey }) {
   const api = useRef(axios.create({ baseURL: API.defaults.baseURL, timeout: 60000, headers: { "X-Gate-Key": tabletKey } })).current;
+  const awake = useScreenAwake();
   const [screen, setScreen] = useState("home");
   const [today, setToday] = useState(null);
   const [done, setDone] = useState(null);
@@ -367,7 +409,7 @@ function Tablet({ tabletKey, onBadKey }) {
 
   return (
     <div className="gt-shell">
-      <Header onHome={home} />
+      <Header onHome={home} awake={awake} />
       <main className="gt-main">
         {error && <div className="gt-error is-top">{error}</div>}
         {done ? (
