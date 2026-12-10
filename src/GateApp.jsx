@@ -249,27 +249,28 @@ function NamePicker({ people, value, onChange, placeholder = "Type 3 letters of 
 }
 const byName = (list) => [...(list || [])].sort((x, y) => x.name.localeCompare(y.name));
 
-/* ---------- Attendance: Helper / Security (name + selfie) or an employee (name only) ---------- */
+/* ---------- Attendance: Helper / Security (IN or OUT + selfie) or an employee (name only) ---------- */
 const CREW = [["helper", "🧰", "Helper"], ["security", "🛡️", "Security"]];
 
 function Attendance({ api, today, onDone, onBack }) {
   const [crew, setCrew] = useState(""); // "helper" | "security" | ""
-  const [crewName, setCrewName] = useState("");
+  const [crewKind, setCrewKind] = useState(""); // "in" | "out"
   const [person, setPerson] = useState(null);
   const [photo, setPhoto] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const staff = byName(today?.staff);
   const next = person?.last?.kind === "in" ? "out" : "in";
-  const ok = crew ? crewName.trim().length >= 2 && photo : Boolean(person);
-  const reset = () => { setCrew(""); setCrewName(""); setPerson(null); setPhoto(""); setError(""); };
+  const ok = crew ? crewKind && photo : Boolean(person);
+  const reset = () => { setCrew(""); setCrewKind(""); setPerson(null); setPhoto(""); setError(""); };
+  const crewLabel = CREW.find(([k]) => k === crew)?.[2] || "";
 
   const save = async () => {
     setBusy(true);
     setError("");
     try {
-      const { data } = await api.post("/gate/attendance", crew ? { role: crew, name: crewName.trim(), photo } : { staff_id: person.id, kind: next });
-      onDone({ title: `${data.kind === "in" ? greeting() : "Goodbye"}, ${data.name.split(" ")[0]}!`, line: data.kind === "in" ? "Checked IN ✅" : "Checked OUT 👋", photo: crew ? photo : "" });
+      const { data } = await api.post("/gate/attendance", crew ? { role: crew, kind: crewKind, photo } : { staff_id: person.id, kind: next });
+      onDone({ title: crew ? `${data.kind === "in" ? greeting() : "Goodbye"}!` : `${data.kind === "in" ? greeting() : "Goodbye"}, ${data.name.split(" ")[0]}!`, line: data.kind === "in" ? "Checked IN ✅" : "Checked OUT 👋", photo: crew ? photo : "" });
     } catch (err) {
       setError(err.response?.data?.error || "Could not save. Check the internet and try again.");
     } finally {
@@ -278,8 +279,8 @@ function Attendance({ api, today, onDone, onBack }) {
   };
 
   const doneButton = (
-    <button type="button" className={`gt-btn is-big ${!crew && next === "out" ? "is-out" : "is-in"}`} disabled={!ok || busy} onClick={save}>
-      {busy ? "Saving…" : crew ? (!crewName.trim() ? "Write your name" : !photo ? "Take your selfie" : "✅ Done") : !person ? "Find your name" : next === "in" ? "✅ Done · Check IN" : "👋 Done · Check OUT"}
+    <button type="button" className={`gt-btn is-big ${(crew ? crewKind : next) === "out" ? "is-out" : "is-in"}`} disabled={!ok || busy} onClick={save}>
+      {busy ? "Saving…" : crew ? (!crewKind ? "Tap IN or OUT" : !photo ? "Take your selfie" : crewKind === "in" ? "✅ Done · Check IN" : "👋 Done · Check OUT") : !person ? "Find your name" : next === "in" ? "✅ Done · Check IN" : "👋 Done · Check OUT"}
     </button>
   );
 
@@ -289,9 +290,14 @@ function Attendance({ api, today, onDone, onBack }) {
       {crew ? (
         <div className="gt-two">
           <div className="gt-form">
-            <div className="gt-crew-chip">{CREW.find(([k]) => k === crew)[1]} {CREW.find(([k]) => k === crew)[2]}</div>
-            <label>Your name *<input className="gt-input is-big" value={crewName} onChange={(e) => setCrewName(e.target.value)} placeholder="Write your name" autoFocus /></label>
-            <p className="gt-hint">A selfie is needed. Look at the camera and tap <b>Take photo</b>.</p>
+            <div className="gt-crew-chip">{CREW.find(([k]) => k === crew)[1]} {crewLabel}</div>
+            <div className="gt-step"><span>1</span>Coming in or going out?</div>
+            <div className="gt-inout">
+              <button type="button" className={`is-in${crewKind === "in" ? " is-on" : ""}`} onClick={() => setCrewKind("in")}><span>➡️</span>IN</button>
+              <button type="button" className={`is-out${crewKind === "out" ? " is-on" : ""}`} onClick={() => setCrewKind("out")}><span>⬅️</span>OUT</button>
+            </div>
+            <div className="gt-step"><span>2</span>Take a selfie</div>
+            <p className="gt-hint">Look at the camera and tap <b>Take photo</b>. The selfie shows who it was.</p>
             {error && <div className="gt-error">{error}</div>}
             {doneButton}
           </div>
@@ -302,7 +308,7 @@ function Attendance({ api, today, onDone, onBack }) {
           <div className="gt-crew">
             {CREW.map(([k, icon, label]) => (
               <button key={k} type="button" className="gt-crew-card" onClick={() => { reset(); setCrew(k); }}>
-                <span>{icon}</span><b>{label}</b><small>Name + selfie</small>
+                <span>{icon}</span><b>{label}</b><small>IN / OUT + selfie</small>
               </button>
             ))}
           </div>

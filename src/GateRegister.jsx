@@ -42,13 +42,18 @@ function Thumb({ src, onOpen, label }) {
 function daysOf(marks, today) {
   const map = new Map();
   for (const m of marks) {
-    // Employees by their id; helpers and security by their name.
-    const who = m.staff_id ? `s${m.staff_id}` : `${m.role}:${m.name.trim().toLowerCase()}`;
+    // Employees by their id; helpers and security together per day (no names, the selfies show who).
+    const who = m.staff_id ? `s${m.staff_id}` : `role:${m.role}`;
     const key = `${m.day}|${who}`;
-    if (!map.has(key)) map.set(key, { key, who, day: m.day, staff_id: m.staff_id, role: m.role, name: m.role ? `${m.name} (${ROLE_LABEL[m.role] || m.role})` : m.name, marks: [] });
+    if (!map.has(key)) map.set(key, { key, who, day: m.day, staff_id: m.staff_id, role: m.role, name: m.role ? `${ROLE_LABEL[m.role] || m.role} (by selfie)` : m.name, marks: [] });
     map.get(key).marks.push(m);
   }
   return [...map.values()].map((d) => {
+    if (d.role) {
+      const ins = d.marks.filter((m) => m.kind === "in");
+      const outs = d.marks.filter((m) => m.kind === "out");
+      return { ...d, crew: true, ms: 0, inside: false, noOut: false, firstIn: ins[0]?.at, lastOut: outs[outs.length - 1]?.at, ins: ins.length, outs: outs.length };
+    }
     let ms = 0;
     let open = null;
     for (const m of d.marks) {
@@ -130,6 +135,7 @@ export default function GateRegister({ token }) {
   const summary = useMemo(() => {
     const map = new Map();
     for (const d of days) {
+      if (d.crew) continue;
       const s = map.get(d.who) || { name: d.name, days: 0, ms: 0, late: 0 };
       s.days += 1; s.ms += d.ms;
       map.set(d.who, s);
@@ -154,7 +160,7 @@ export default function GateRegister({ token }) {
   };
   const exportCsv = () => {
     const tag = `${range.from}_to_${range.to}`;
-    if (tab === "attendance") downloadCsv(`attendance_${tag}.csv`, [["Date", "Name", "First IN", "Last OUT", "Hours", "Marks"], ...shownDays.map((d) => [d.day, d.name, time(d.firstIn), d.inside ? "Inside" : d.noOut ? "No OUT" : time(d.lastOut), hoursText(d.ms), d.marks.map((m) => `${m.kind.toUpperCase()} ${time(m.at)}`).join(" · ")])]);
+    if (tab === "attendance") downloadCsv(`attendance_${tag}.csv`, [["Date", "Name", "First IN", "Last OUT", "Hours", "Marks"], ...shownDays.map((d) => [d.day, d.name, time(d.firstIn), d.inside ? "Inside" : d.noOut ? "No OUT" : time(d.lastOut), d.crew ? `${d.ins} IN, ${d.outs} OUT` : hoursText(d.ms), d.marks.map((m) => `${m.kind.toUpperCase()} ${time(m.at)}`).join(" · ")])]);
     if (tab === "visitors") downloadCsv(`visitors_${tag}.csv`, [["Type", "Name", "Phone", "Email", "Company", "Purpose", "Host", "People", "Vehicle", "In", "Out"], ...visitors.map((v) => [KIND_LABEL[v.kind || "visitor"], v.name, v.phone, v.email, v.company, v.purpose, v.meet, v.people, v.vehicle, when(v.in_at), v.out_at ? when(v.out_at) : "Inside"])]);
     if (tab === "machines") downloadCsv(`assets_${tag}.csv`, [["Date & time", "In/Out", "Asset", "Device name", "Serial number", "Vendor device ID", "Vendor", "Connection", "SIM number", "Company", "Brought / taken by", "Mobile", "Handled by", "Notes"], ...machines.map((m) => [when(m.at), m.direction === "in" ? "Inward" : "Outward", ({ machine: "Machine", device: "Device", sim: "SIM" })[m.asset_type || "machine"], m.device_name, m.serial, m.vendor_device_id, m.vendor, m.connectivity === "sim" ? "SIM" : m.connectivity === "wifi" ? "Wi-Fi" : "", m.sim_number, m.company, m.person, m.person_phone, m.staff, m.notes])]);
     if (tab === "stock" || tab === "returns") downloadCsv(`${tab}_${tag}.csv`, [["Date & time", "In/Out", ...(tab === "returns" ? ["Regular / expired"] : []), "Distributor / company", "Cases", "Amount (Rs)", "Delivery person", "Mobile", "Vehicle", "Invoice / DC", "Items", "Handled by", "Notes"], ...stock.map((s) => [when(s.at), s.direction === "in" ? "Inward" : "Outward", ...(tab === "returns" ? [SUB_LABEL[s.sub] || ""] : []), s.party, s.cases ?? "", s.amount ?? "", s.driver, s.driver_phone, s.vehicle, s.doc_no, (s.items || []).map((i) => `${i.item} ${i.qty} ${i.unit}`).join("; "), s.staff, s.notes])]);
@@ -217,7 +223,7 @@ export default function GateRegister({ token }) {
                 <tr key={d.key}>
                   <td>{dayLabel(d.day)}</td><td><b>{d.name}</b></td><td>{time(d.firstIn)}</td>
                   <td>{d.inside ? <span className="gr-pill is-in">Inside</span> : d.noOut ? <span className="gr-pill is-warn">No OUT</span> : time(d.lastOut)}</td>
-                  <td className="is-num"><b>{hoursText(d.ms)}</b></td>
+                  <td className="is-num">{d.crew ? <small>{d.ins} IN · {d.outs} OUT</small> : <b>{hoursText(d.ms)}</b>}</td>
                   <td><div className="gr-marks">{d.marks.map((m) => <span key={m.id} className={`gr-mark is-${m.kind}`}><Thumb src={m.photo} onOpen={setPhoto} label={`${m.name} ${m.kind}`} />{m.kind.toUpperCase()} {time(m.at)}</span>)}</div></td>
                 </tr>
               ))}</tbody>
