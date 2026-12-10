@@ -6949,3 +6949,13 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 .gt-inout button:active { transform: scale(0.97); }
 .gt-inout .is-in.is-on { background: linear-gradient(160deg, rgba(52, 199, 89, 0.28), rgba(52, 199, 89, 0.1)); border-color: #34c759; color: #8af0a4; box-shadow: 0 8px 26px rgba(52, 199, 89, 0.25); }
 .gt-inout .is-out.is-on { background: linear-gradient(160deg, rgba(255, 149, 0, 0.28), rgba(255, 149, 0, 0.1)); border-color: #ff9500; color: #ffc46b; box-shadow: 0 8px 26px rgba(255, 149, 0, 0.25); }
+.gt-sub { display: flex; flex-direction: column; gap: 14px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: rgba(242, 201, 76, 0.04); }
+.gt-battery { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--soft); }
+.gt-battery b { font-weight: 700; color: var(--ivory); }
+.gt-battery-body { position: relative; width: 30px; height: 14px; border: 2px solid var(--soft); border-radius: 4px; padding: 1px; box-sizing: border-box; }
+.gt-battery-body::after { content: ""; position: absolute; right: -5px; top: 3px; width: 3px; height: 5px; border-radius: 0 2px 2px 0; background: var(--soft); }
+.gt-battery-body > span { display: block; height: 100%; border-radius: 2px; background: #6be38a; transition: width 0.4s; }
+.gt-battery.is-low .gt-battery-body > span { background: #ff5a4f; }
+.gt-battery.is-low b { color: #ff7a70; }
+.gt-battery.is-charging .gt-battery-body > span { background: var(--gold); }
+.gt-battery-bolt { color: var(--gold); }

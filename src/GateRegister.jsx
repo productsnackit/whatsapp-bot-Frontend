@@ -70,7 +70,7 @@ function daysOf(marks, today) {
 
 const KIND_LABEL = { visitor: "Visitor", vendor: "Vendor", samples: "Samples", delivery: "Delivery person" };
 const ROLE_LABEL = { helper: "Helper", security: "Security" };
-const ASSET_LABEL = { machine: "🗄️ Machine", device: "💻 Device", sim: "📶 SIM" };
+const ASSET_LABEL = { machine: "🗄️ Machine", device: "💻 Device", sim: "📶 SIM", part: "🔧 Machine part", other: "📦 Other" };
 const SUB_LABEL = { regular: "Regular stock", expired: "Expired" };
 const money = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -162,7 +162,7 @@ export default function GateRegister({ token }) {
     const tag = `${range.from}_to_${range.to}`;
     if (tab === "attendance") downloadCsv(`attendance_${tag}.csv`, [["Date", "Name", "First IN", "Last OUT", "Hours", "Marks"], ...shownDays.map((d) => [d.day, d.name, time(d.firstIn), d.inside ? "Inside" : d.noOut ? "No OUT" : time(d.lastOut), d.crew ? `${d.ins} IN, ${d.outs} OUT` : hoursText(d.ms), d.marks.map((m) => `${m.kind.toUpperCase()} ${time(m.at)}`).join(" · ")])]);
     if (tab === "visitors") downloadCsv(`visitors_${tag}.csv`, [["Type", "Name", "Phone", "Email", "Company", "Purpose", "Host", "People", "Vehicle", "In", "Out"], ...visitors.map((v) => [KIND_LABEL[v.kind || "visitor"], v.name, v.phone, v.email, v.company, v.purpose, v.meet, v.people, v.vehicle, when(v.in_at), v.out_at ? when(v.out_at) : "Inside"])]);
-    if (tab === "machines") downloadCsv(`assets_${tag}.csv`, [["Date & time", "In/Out", "Asset", "Device name", "Serial number", "Vendor device ID", "Vendor", "Connection", "SIM number", "Company", "Brought / taken by", "Mobile", "Handled by", "Notes"], ...machines.map((m) => [when(m.at), m.direction === "in" ? "Inward" : "Outward", ({ machine: "Machine", device: "Device", sim: "SIM" })[m.asset_type || "machine"], m.device_name, m.serial, m.vendor_device_id, m.vendor, m.connectivity === "sim" ? "SIM" : m.connectivity === "wifi" ? "Wi-Fi" : "", m.sim_number, m.company, m.person, m.person_phone, m.staff, m.notes])]);
+    if (tab === "machines") downloadCsv(`assets_${tag}.csv`, [["Date & time", "In/Out", "Asset", "Brand", "Device fitted", "Name", "Serial number", "Vendor device ID", "Vendor", "Connection", "SIM number", "Company", "Brought / taken by", "Mobile", "Handled by", "Notes"], ...machines.map((m) => [when(m.at), m.direction === "in" ? "Inward" : "Outward", ({ machine: "Machine", device: "Device", sim: "SIM", part: "Machine part", other: "Other" })[m.asset_type || "machine"], m.brand, m.has_device == null ? "" : m.has_device ? "Yes" : "No", m.device_name, m.serial, m.vendor_device_id, m.vendor, m.connectivity === "sim" ? "SIM" : m.connectivity === "wifi" ? "Wi-Fi" : "", m.sim_number, m.company, m.person, m.person_phone, m.staff, m.notes])]);
     if (tab === "stock" || tab === "returns") downloadCsv(`${tab}_${tag}.csv`, [["Date & time", "In/Out", ...(tab === "returns" ? ["Regular / expired"] : []), "Distributor / company", "Cases", "Amount (Rs)", "Delivery person", "Mobile", "Vehicle", "Invoice / DC", "Items", "Handled by", "Notes"], ...stock.map((s) => [when(s.at), s.direction === "in" ? "Inward" : "Outward", ...(tab === "returns" ? [SUB_LABEL[s.sub] || ""] : []), s.party, s.cases ?? "", s.amount ?? "", s.driver, s.driver_phone, s.vehicle, s.doc_no, (s.items || []).map((i) => `${i.item} ${i.qty} ${i.unit}`).join("; "), s.staff, s.notes])]);
   };
 
@@ -274,12 +274,12 @@ export default function GateRegister({ token }) {
         <h3>Assets inward / outward <small>machines, devices and SIMs coming in or going out</small></h3>
         {!machines.length ? <p className="gr-empty">No assets in these dates.</p> : (
           <div className="gr-table-wrap"><table className="gr-table">
-            <thead><tr><th>Date & time</th><th></th><th>Asset</th><th>Vendor device ID</th><th>Vendor</th><th>Connection / SIM</th><th>Company / location</th><th>Brought / taken by</th><th>Handled by</th><th>Photos</th></tr></thead>
+            <thead><tr><th>Date & time</th><th></th><th>Asset</th><th>Vendor device ID</th><th>Device</th><th>Connection / SIM</th><th>Company / location</th><th>Brought / taken by</th><th>Handled by</th><th>Photos</th></tr></thead>
             <tbody>{machines.map((m) => (
               <tr key={m.id}>
                 <td>{when(m.at)}</td>
                 <td><span className={`gr-pill ${m.direction === "in" ? "is-in" : "is-out"}`}>{m.direction === "in" ? "⬇ Inward" : "⬆ Outward"}</span></td>
-                <td><span className="gr-pill is-kind-visitor">{ASSET_LABEL[m.asset_type || "machine"]}</span> <b>{m.device_name || m.serial || (m.asset_type === "sim" ? m.sim_number : "")}</b>{m.device_name && m.serial && <small className="gr-note">{m.serial}</small>}{m.notes && <small className="gr-note">{m.notes}</small>}</td>
+                <td><span className="gr-pill is-kind-visitor">{ASSET_LABEL[m.asset_type || "machine"]}</span> <b>{m.device_name || [m.brand, m.serial].filter(Boolean).join(" · ") || (m.asset_type === "sim" ? m.sim_number : "")}</b>{m.has_device === false && <small className="gr-note">No device fitted</small>}{m.device_name && m.serial && <small className="gr-note">{m.serial}</small>}{m.notes && <small className="gr-note">{m.notes}</small>}</td>
                 <td>{m.vendor_device_id || "—"}</td><td>{m.vendor || "—"}</td>
                 <td>{m.connectivity === "sim" || m.asset_type === "sim" ? <>📶 SIM<small className="gr-note">{m.sim_number}</small></> : m.connectivity === "wifi" ? "🛜 Wi-Fi" : "—"}</td>
                 <td><b>{m.company || "—"}</b></td>

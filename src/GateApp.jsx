@@ -191,6 +191,36 @@ function PinPad({ title, line, onDone, onCancel, busy, error }) {
   );
 }
 
+// The tablet's battery (Chrome / Android; other browsers don't tell it).
+function useBattery() {
+  const [battery, setBattery] = useState(null);
+  useEffect(() => {
+    if (!navigator.getBattery) return undefined;
+    let b = null;
+    const read = () => b && setBattery({ level: Math.round(b.level * 100), charging: b.charging });
+    navigator.getBattery().then((x) => {
+      b = x;
+      read();
+      b.addEventListener("levelchange", read);
+      b.addEventListener("chargingchange", read);
+    }).catch(() => {});
+    return () => { if (b) { b.removeEventListener("levelchange", read); b.removeEventListener("chargingchange", read); } };
+  }, []);
+  return battery;
+}
+
+function Battery() {
+  const b = useBattery();
+  if (!b) return null;
+  const low = b.level <= 20 && !b.charging;
+  return (
+    <span className={`gt-battery${low ? " is-low" : ""}${b.charging ? " is-charging" : ""}`} title={b.charging ? "Charging" : "On battery"}>
+      <span className="gt-battery-body"><span style={{ width: `${b.level}%` }} /></span>
+      <b>{b.level}%</b>{b.charging && <span className="gt-battery-bolt">⚡</span>}
+    </span>
+  );
+}
+
 function Header({ onHome, title, awake, kiosk, onKiosk, onUnlock }) {
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
@@ -205,6 +235,7 @@ function Header({ onHome, title, awake, kiosk, onKiosk, onUnlock }) {
         <span>{now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span>
       </div>
       <div className="gt-bar-user">
+        <Battery />
         {kiosk ? <button type="button" className="gt-kiosk-exit" onClick={onUnlock} aria-label="Leave kiosk mode">🔒</button> : <button type="button" className="gt-kiosk-btn" onClick={onKiosk}>🖥️ Kiosk mode</button>}
         {!kiosk && awake === true && <span className="gt-awake" title="This screen will not go to sleep while the gate app is open">☀️ Screen stays on</span>}
         {!kiosk && awake === false && <span className="gt-awake is-off" title="This browser can't keep the screen on. Open the app in Chrome, or set the tablet's screen timeout to Never.">🌙 Screen may sleep</span>}
@@ -539,36 +570,38 @@ function Goods({ api, today, category, onDone, onBack }) {
 }
 
 /* ---------- Assets inward / outward: a machine, a device or a SIM ---------- */
-const VENDORS = ["VendVitor", "Wendor"];
-const ASSETS = [["machine", "🗄️ Machine"], ["device", "💻 Device"], ["sim", "📶 SIM"]];
+const DEVICES = ["VENDVITOR", "WENDOR", "VENDIKIN"];
+const BRANDS = ["Seaga", "TCN 10 XL", "TCN-22"];
+const ASSETS = [["machine", "🗄️ Machine"], ["device", "💻 Device"], ["sim", "📶 SIM"], ["part", "🔧 Machine parts"], ["other", "📦 Others"]];
 
 function Assets({ api, today, onDone, onBack }) {
   const [direction, setDirection] = useState("in");
   const [asset, setAsset] = useState("machine");
   const inward = direction === "in";
   const machine = asset === "machine";
-  const blank = { serial: "", vendor_device_id: "", vendor: "", connectivity: "", sim_number: "", device_name: "", company: "", person: "", person_phone: "", notes: "" };
+  const blank = { brand: "", has_device: "", serial: "", vendor_device_id: "", vendor: "", connectivity: "", sim_number: "", device_name: "", company: "", person: "", person_phone: "", notes: "" };
   const [form, setForm] = useState(blank);
   const [handler, setHandler] = useState(null);
   const [photos, setPhotos] = useState(["", ""]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
-  const vendors = [...new Set([...VENDORS, ...(today?.vendors || [])])];
   const phoneOk = !form.person_phone || form.person_phone.replace(/\D/g, "").length === 10;
+  const withDevice = form.has_device === "yes";
   const ok = (machine
-    ? form.serial.trim() && form.vendor_device_id.trim() && form.vendor.trim() && form.connectivity && (form.connectivity !== "sim" || form.sim_number.trim())
-    : (asset === "device" ? form.device_name.trim() : form.sim_number.trim()) && form.person.trim())
+    ? form.brand && form.has_device && form.serial.trim() && (!withDevice || (form.vendor && form.vendor_device_id.trim() && form.connectivity && (form.connectivity !== "sim" || form.sim_number.trim())))
+    : (asset === "sim" ? form.sim_number.trim() : form.device_name.trim()) && form.person.trim())
     && form.company.trim() && phoneOk && photos[0];
-  const thing = machine ? "machine" : asset === "device" ? "device" : "SIM";
+  const thing = { machine: "machine", device: "device", sim: "SIM", part: "part", other: "item" }[asset];
+  const ASSET_NAME = { machine: "Machine", device: "Device", sim: "SIM", part: "Machine part", other: "Item" };
 
   const save = async () => {
     setBusy(true);
     setError("");
     try {
-      const { data } = await api.post("/gate/machines", { direction, asset_type: asset, ...form, staff: handler?.name || "", photos: photos.filter(Boolean) });
-      const what = machine ? `${data.serial} · ${data.vendor}` : asset === "device" ? data.device_name : `SIM ${data.sim_number}`;
-      onDone({ title: `${machine ? "Machine" : asset === "device" ? "Device" : "SIM"} ${inward ? "inward" : "outward"} saved`, line: `${what} · ${inward ? "from" : "to"} ${data.company}${data.person && !machine ? ` · ${data.person}` : ""}`, photo: photos[0] });
+      const { data } = await api.post("/gate/machines", { direction, asset_type: asset, ...form, has_device: machine ? withDevice : undefined, staff: handler?.name || "", photos: photos.filter(Boolean) });
+      const what = machine ? [data.brand, data.serial, data.vendor].filter(Boolean).join(" · ") : asset === "sim" ? `SIM ${data.sim_number}` : data.device_name;
+      onDone({ title: `${ASSET_NAME[asset]} ${inward ? "inward" : "outward"} saved`, line: `${what} · ${inward ? "from" : "to"} ${data.company}${data.person && !machine ? ` · ${data.person}` : ""}`, photo: photos[0] });
     } catch (err) {
       setError(err.response?.data?.error || "Could not save. Check the internet and try again.");
     } finally {
@@ -577,8 +610,8 @@ function Assets({ api, today, onDone, onBack }) {
   };
 
   const need = machine
-    ? ["serial number", "vendor device ID", "vendor", `SIM or Wi-Fi${form.connectivity === "sim" ? " (and SIM number)" : ""}`, "company", "machine photo"]
-    : [asset === "device" ? "device name" : "SIM number", "location", inward ? "who is bringing it" : "who is taking it", `${thing} photo`];
+    ? ["machine brand", "device yes / no", "serial number", ...(withDevice ? ["which device", "vendor device ID", `SIM or Wi-Fi${form.connectivity === "sim" ? " (and SIM number)" : ""}`] : []), "company", "machine photo"]
+    : [{ device: "which device", sim: "SIM number", part: "which part", other: "what it is" }[asset], "location", inward ? "who is bringing it" : "who is taking it", `${thing} photo`];
   return (
     <section className="gt-screen gt-rise">
       <div className="gt-screen-head"><button type="button" className="gt-back" onClick={onBack}>‹ Back</button><h2>Assets In / Out</h2></div>
@@ -599,27 +632,50 @@ function Assets({ api, today, onDone, onBack }) {
           </div>
           {machine ? (<>
             <div className="gt-row">
-              <label>Device serial number *<input className="gt-input" value={form.serial} onChange={set("serial")} placeholder="On the machine's label" autoComplete="off" /></label>
-              <label>Vendor device ID *<input className="gt-input" value={form.vendor_device_id} onChange={set("vendor_device_id")} placeholder="e.g. snackitvv00002" autoComplete="off" /></label>
+              <label>Machine brand *
+                <select className="gt-input" value={form.brand} onChange={set("brand")}>
+                  <option value="">— Select brand —</option>
+                  {BRANDS.map((x) => <option key={x}>{x}</option>)}
+                </select>
+              </label>
+              <label>Machine serial number *<input className="gt-input" value={form.serial} onChange={set("serial")} placeholder="On the machine's label" autoComplete="off" /></label>
             </div>
-            <div className="gt-field">Which vendor? *
-              <div className="gt-seg">{vendors.slice(0, 4).map((v) => <button key={v} type="button" className={form.vendor === v ? "is-on" : ""} onClick={() => setForm((f) => ({ ...f, vendor: v }))}>{v}</button>)}</div>
-              <input className="gt-input" list="gt-vendors" value={form.vendor} onChange={set("vendor")} placeholder="Or write the vendor's name" />
-              <datalist id="gt-vendors">{vendors.map((v) => <option key={v} value={v} />)}</datalist>
-            </div>
-            <div className="gt-field">Connection *
+            <div className="gt-field">Device fitted? *
               <div className="gt-seg is-two">
-                <button type="button" className={form.connectivity === "sim" ? "is-on" : ""} onClick={() => setForm((f) => ({ ...f, connectivity: "sim" }))}>📶 SIM</button>
-                <button type="button" className={form.connectivity === "wifi" ? "is-on" : ""} onClick={() => setForm((f) => ({ ...f, connectivity: "wifi", sim_number: "" }))}>🛜 Wi-Fi</button>
+                <button type="button" className={form.has_device === "yes" ? "is-on" : ""} onClick={() => setForm((f) => ({ ...f, has_device: "yes" }))}>✅ Yes</button>
+                <button type="button" className={form.has_device === "no" ? "is-on" : ""} onClick={() => setForm((f) => ({ ...f, has_device: "no", vendor: "", vendor_device_id: "", connectivity: "", sim_number: "" }))}>✖️ No</button>
               </div>
             </div>
-            {form.connectivity === "sim" && <label className="gt-rise">SIM number *<input className="gt-input" inputMode="numeric" value={form.sim_number} onChange={set("sim_number")} placeholder="Number printed on the SIM / mobile number" autoFocus /></label>}
+            {withDevice && (<div className="gt-sub gt-rise">
+              <div className="gt-row">
+                <label>Which device? *
+                  <select className="gt-input" value={form.vendor} onChange={set("vendor")}>
+                    <option value="">— Select device —</option>
+                    {DEVICES.map((x) => <option key={x}>{x}</option>)}
+                  </select>
+                </label>
+                <label>Vendor device ID *<input className="gt-input" value={form.vendor_device_id} onChange={set("vendor_device_id")} placeholder="e.g. snackitvv00002" autoComplete="off" /></label>
+              </div>
+              <div className="gt-field">Connection *
+                <div className="gt-seg is-two">
+                  <button type="button" className={form.connectivity === "sim" ? "is-on" : ""} onClick={() => setForm((f) => ({ ...f, connectivity: "sim" }))}>📶 SIM</button>
+                  <button type="button" className={form.connectivity === "wifi" ? "is-on" : ""} onClick={() => setForm((f) => ({ ...f, connectivity: "wifi", sim_number: "" }))}>🛜 Wi-Fi</button>
+                </div>
+              </div>
+              {form.connectivity === "sim" && <label className="gt-rise">SIM number *<input className="gt-input" inputMode="numeric" value={form.sim_number} onChange={set("sim_number")} placeholder="Number printed on the SIM / mobile number" /></label>}
+            </div>)}
             <label>{inward ? "Coming from which company? *" : "Going to which company? *"}<input className="gt-input" list="gt-parties" value={form.company} onChange={set("company")} placeholder="Company / client" /></label>
           </>) : (<>
-            {asset === "device"
-              ? <label className="gt-rise">Device name *<input className="gt-input is-big" value={form.device_name} onChange={set("device_name")} placeholder="e.g. Dell laptop, tablet, printer, scanner" autoFocus /></label>
-              : <label className="gt-rise">SIM number *<input className="gt-input is-big" inputMode="numeric" value={form.sim_number} onChange={set("sim_number")} placeholder="Number printed on the SIM / mobile number" autoFocus /></label>}
-            {asset === "device" && <label>Serial number (optional)<input className="gt-input" value={form.serial} onChange={set("serial")} placeholder="On the device's label" autoComplete="off" /></label>}
+            {asset === "device" && <label className="gt-rise">Which device? *
+              <select className="gt-input is-big" value={form.device_name} onChange={set("device_name")}>
+                <option value="">— Select device —</option>
+                {DEVICES.map((x) => <option key={x}>{x}</option>)}
+              </select>
+            </label>}
+            {asset === "sim" && <label className="gt-rise">SIM number *<input className="gt-input is-big" inputMode="numeric" value={form.sim_number} onChange={set("sim_number")} placeholder="Number printed on the SIM / mobile number" autoFocus /></label>}
+            {asset === "part" && <label className="gt-rise">Which machine part? *<input className="gt-input is-big" value={form.device_name} onChange={set("device_name")} placeholder="e.g. coil motor, glass door, PCB, cooling unit" autoFocus /></label>}
+            {asset === "other" && <label className="gt-rise">What is it? *<input className="gt-input is-big" value={form.device_name} onChange={set("device_name")} placeholder="Name of the item" autoFocus /></label>}
+            {(asset === "device" || asset === "part") && <label>Serial number (optional)<input className="gt-input" value={form.serial} onChange={set("serial")} placeholder="On the label" autoComplete="off" /></label>}
             <label>{inward ? "Coming from which location? *" : "Going to which location? *"}<input className="gt-input" list="gt-parties" value={form.company} onChange={set("company")} placeholder="Location / DC / office / company" /></label>
           </>)}
           <datalist id="gt-parties">{(today?.parties || []).map((p) => <option key={p} value={p} />)}</datalist>
@@ -631,7 +687,7 @@ function Assets({ api, today, onDone, onBack }) {
           <label>Notes<input className="gt-input" value={form.notes} onChange={set("notes")} placeholder="Damage, missing parts, anything to note" /></label>
         </div>
         <div className="gt-confirm">
-          <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos((list) => [p, list[1]])} label={`${thing[0].toUpperCase()}${thing.slice(1)} photo *`} key={`cam-${asset}`} />
+          <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos((list) => [p, list[1]])} label={`${ASSET_NAME[asset]} photo *`} key={`cam-${asset}`} />
           {photos[0] && <Camera facing="environment" photo={photos[1]} onPhoto={(p) => setPhotos((list) => [list[0], p])} label={machine ? "Serial label / DC photo (optional)" : "Second photo (optional)"} key={`cam2-${asset}`} />}
           {error && <div className="gt-error">{error}</div>}
           <button type="button" className={`gt-btn is-big ${inward ? "is-in" : "is-out"}`} disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : `✅ Done · Save ${inward ? "inward" : "outward"}`}</button>
@@ -651,7 +707,7 @@ function Home({ today, go }) {
       ["visitors", "🪪", "Visitors", "Visitors, vendors, samples, delivery", today && `${today.visitors_inside.length} inside now`],
       ["stock", "📦", "Stock In / Out", "Goods coming in or going out", today && `Today: ${today.stock_in} in · ${today.stock_out} out`]],
     [["returns", "↩️", "Returns In / Out", "Goods coming back or sent back", today && `Today: ${today.return_in || 0} in · ${today.return_out || 0} out`],
-      ["machines", "🗄️", "Assets In / Out", "Machines, devices & SIMs", today && `Today: ${today.machine_in || 0} in · ${today.machine_out || 0} out`]],
+      ["machines", "🗄️", "Assets In / Out", "Machines, devices, SIMs, parts", today && `Today: ${today.machine_in || 0} in · ${today.machine_out || 0} out`]],
   ];
   const to = (n) => track.current?.scrollTo({ left: n * track.current.clientWidth, behavior: "smooth" });
   const onScroll = () => { const el = track.current; if (el) setPage(Math.round(el.scrollLeft / el.clientWidth)); };
