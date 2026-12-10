@@ -285,7 +285,7 @@ function Stock({ api, today, onDone, onBack }) {
   const [error, setError] = useState("");
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const num = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value.replace(key === "cases" ? /\D/g : /[^\d.]/g, "") }));
-  const ok = form.party.trim() && form.driver.trim() && form.driver_phone.replace(/\D/g, "").length === 10 && Number(form.cases) > 0 && photos[0];
+  const ok = form.party.trim() && form.driver.trim() && form.driver_phone.replace(/\D/g, "").length === 10 && Number(form.cases) > 0 && Number(form.amount) > 0 && photos[0];
 
   const save = async () => {
     setBusy(true);
@@ -321,7 +321,7 @@ function Stock({ api, today, onDone, onBack }) {
           </div>
           <div className="gt-row">
             <label>How many cases? *<input className="gt-input is-num" inputMode="numeric" value={form.cases} onChange={num("cases")} placeholder="0" /></label>
-            <label>Amount value (₹)<input className="gt-input is-num" inputMode="decimal" value={form.amount} onChange={num("amount")} placeholder="₹ as on the invoice" /></label>
+            <label>Amount value (₹) *<input className="gt-input is-num" inputMode="decimal" value={form.amount} onChange={num("amount")} placeholder="₹ as on the invoice" /></label>
           </div>
           <div className="gt-row">
             <label>Invoice / DC no.<input className="gt-input" value={form.doc_no} onChange={set("doc_no")} placeholder="On the bill or challan" /></label>
@@ -335,7 +335,7 @@ function Stock({ api, today, onDone, onBack }) {
           {photos[0] && <Camera facing="environment" photo={photos[1]} onPhoto={(p) => setPhotos((list) => [list[0], p])} label="Invoice / DC photo (optional)" />}
           {error && <div className="gt-error">{error}</div>}
           <button type="button" className={`gt-btn is-big ${inward ? "is-in" : "is-out"}`} disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : inward ? "✅ Done · Save inward" : "✅ Done · Save outward"}</button>
-          {!ok && <p className="gt-hint">Distributor / company, delivery person's name and mobile, cases and the goods photo are needed.</p>}
+          {!ok && <p className="gt-hint">Distributor / company, delivery person's name and mobile, cases, amount and the goods photo are needed.</p>}
         </div>
       </div>
     </section>
