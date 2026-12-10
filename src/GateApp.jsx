@@ -8,8 +8,7 @@ import "./styles.css";
 
 const API = axios.create({ baseURL: "https://whatsapp-bot-backend-b3nb.onrender.com", timeout: 60000 });
 const KEY = "gateKey";
-const PURPOSES = ["Meeting", "Interview", "Delivery", "Service / Repair", "Vendor", "Other"];
-const UNITS = ["pcs", "boxes", "cases", "crates", "bags", "kg", "litres"];
+const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const time = (at) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
 
@@ -110,14 +109,14 @@ function Header({ onHome, title }) {
   );
 }
 
-/* ---------- Attendance ---------- */
+/* ---------- Attendance: pick your name, selfie, done ---------- */
 function Attendance({ api, today, onDone, onBack }) {
-  const [find, setFind] = useState("");
-  const [person, setPerson] = useState(null);
+  const [personId, setPersonId] = useState("");
   const [photo, setPhoto] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const staff = (today?.staff || []).filter((s) => !find.trim() || s.name.toLowerCase().includes(find.trim().toLowerCase()));
+  const staff = [...(today?.staff || [])].sort((x, y) => x.name.localeCompare(y.name));
+  const person = staff.find((s) => String(s.id) === personId);
   const next = person?.last?.kind === "in" ? "out" : "in";
 
   const save = async () => {
@@ -125,7 +124,7 @@ function Attendance({ api, today, onDone, onBack }) {
     setError("");
     try {
       const { data } = await api.post("/gate/attendance", { staff_id: person.id, photo, kind: next });
-      onDone({ title: `${data.kind === "in" ? greeting() : "Goodbye"}, ${data.name.split(" ")[0]}!`, line: `Marked ${data.kind.toUpperCase()} at ${time(data.at)}`, photo });
+      onDone({ title: `${data.kind === "in" ? greeting() : "Goodbye"}, ${data.name.split(" ")[0]}!`, line: data.kind === "in" ? "Checked IN ✅" : "Checked OUT 👋", photo });
     } catch (err) {
       setError(err.response?.data?.error || "Could not save. Check the internet and try again.");
     } finally {
@@ -133,60 +132,76 @@ function Attendance({ api, today, onDone, onBack }) {
     }
   };
 
-  if (!person) {
-    return (
-      <section className="gt-screen">
-        <div className="gt-screen-head"><button type="button" className="gt-back" onClick={onBack}>‹ Back</button><h2>Attendance</h2><span className="gt-sub">Tap your name</span></div>
-        <input className="gt-input gt-find" placeholder="🔍 Search your name" value={find} onChange={(e) => setFind(e.target.value)} />
-        {!today?.staff?.length ? <p className="gt-empty">No staff added yet. Add the staff list in the dashboard: Gate Register → Staff.</p> : (
-          <div className="gt-names">
-            {staff.map((s) => (
-              <button key={s.id} type="button" className={`gt-name is-${s.last?.kind || "none"}`} onClick={() => { setPerson(s); setPhoto(""); setError(""); }}>
-                <span className="gt-avatar">{s.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
-                <b>{s.name}</b>
-                {s.role && <small>{s.role}</small>}
-                <em>{s.last?.kind === "in" ? `IN since ${time(s.last.at)}` : s.last?.kind === "out" ? `OUT at ${time(s.last.at)}` : "Not in yet"}</em>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-    );
-  }
   return (
     <section className="gt-screen">
-      <div className="gt-screen-head"><button type="button" className="gt-back" onClick={() => setPerson(null)}>‹ Names</button><h2>{person.name}</h2><span className={`gt-chip is-${next}`}>Marking {next.toUpperCase()}</span></div>
-      <div className="gt-two">
-        <Camera facing="user" photo={photo} onPhoto={setPhoto} label="Selfie" />
-        <div className="gt-confirm">
-          <p>{person.last?.kind === "in" ? `You came in at ${time(person.last.at)}.` : person.last?.kind === "out" ? `You went out at ${time(person.last.at)}.` : "First mark today."}</p>
-          <p className="gt-hint">Look at the camera and tap <b>Take photo</b>, then confirm.</p>
-          {error && <div className="gt-error">{error}</div>}
-          <button type="button" className={`gt-btn is-big ${next === "in" ? "is-in" : "is-out"}`} disabled={!photo || busy} onClick={save}>{busy ? "Saving…" : next === "in" ? "✅ Confirm IN" : "👋 Confirm OUT"}</button>
+      <div className="gt-screen-head"><button type="button" className="gt-back" onClick={onBack}>‹ Back</button><h2>Attendance</h2></div>
+      {!staff.length ? <p className="gt-empty">No staff added yet. Add the staff list in the dashboard: Gate Register → Staff.</p> : (
+        <div className="gt-two">
+          <div className="gt-form">
+            <div className="gt-step"><span>1</span>Select your name</div>
+            <select className="gt-input is-big" value={personId} onChange={(e) => { setPersonId(e.target.value); setError(""); }}>
+              <option value="">— Select your name —</option>
+              {staff.map((s) => <option key={s.id} value={s.id}>{s.name}{s.role ? ` (${s.role})` : ""}</option>)}
+            </select>
+            {person && <div className={`gt-mark is-${next}`}>{next === "in" ? "You will be checked IN" : "You will be checked OUT"}</div>}
+            <div className="gt-step"><span>2</span>Take a selfie</div>
+            <p className="gt-hint">Look at the camera and tap <b>Take photo</b>.</p>
+            <div className="gt-step"><span>3</span>Done</div>
+            {error && <div className="gt-error">{error}</div>}
+            <button type="button" className={`gt-btn is-big ${next === "in" ? "is-in" : "is-out"}`} disabled={!person || !photo || busy} onClick={save}>
+              {busy ? "Saving…" : !person ? "Select your name first" : !photo ? "Take your selfie" : next === "in" ? "✅ Done · Check IN" : "👋 Done · Check OUT"}
+            </button>
+          </div>
+          <Camera facing="user" photo={photo} onPhoto={setPhoto} label="Selfie" />
         </div>
-      </div>
+      )}
     </section>
   );
 }
 
-/* ---------- Visitors ---------- */
+/* ---------- Visitors: visitor / vendor / delivery person ---------- */
+const VISITOR_KINDS = [["visitor", "🙋 Visitor"], ["vendor", "🏢 Vendor"], ["delivery", "🛵 Delivery person"]];
+const PURPOSES = {
+  visitor: ["Meeting", "Interview", "Personal visit", "Other"],
+  vendor: ["Supply / stock", "Payment / accounts", "Sales meeting", "Service / repair", "Other"],
+  delivery: ["Courier / parcel", "Stock delivery", "Documents", "Food delivery", "Other"],
+};
+const OTHER_HOST = "__other";
+
 function Visitors({ api, today, onDone, onBack, reload }) {
   const [tab, setTab] = useState("new");
-  const empty = { name: "", phone: "", company: "", purpose: "", meet: "", people: 1, vehicle: "", notes: "" };
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState({ kind: "visitor", name: "", phone: "", company: "", purpose: "", meet: "", vehicle: "" });
+  const [host, setHost] = useState("");
   const [photo, setPhoto] = useState("");
+  const [known, setKnown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const inside = today?.visitors_inside || [];
-  const ok = form.name.trim() && form.phone.replace(/\D/g, "").length >= 10 && form.purpose && photo;
+  const staff = [...(today?.staff || [])].sort((x, y) => x.name.localeCompare(y.name));
+  const meet = host === OTHER_HOST ? form.meet : host;
+  const digits = form.phone.replace(/\D/g, "");
+  const ok = form.name.trim() && digits.length === 10 && form.purpose && photo;
+
+  // A returning visitor: their phone number fills in the rest.
+  useEffect(() => {
+    if (digits.length !== 10) { setKnown(false); return undefined; }
+    let gone = false;
+    api.get("/gate/visitors/known", { params: { phone: digits } }).then(({ data }) => {
+      if (gone || !data) return;
+      setKnown(true);
+      setForm((f) => ({ ...f, kind: f.name ? f.kind : data.kind || f.kind, name: f.name || data.name, company: f.company || data.company || "", vehicle: f.vehicle || data.vehicle || "" }));
+    }).catch(() => {});
+    return () => { gone = true; };
+  }, [api, digits]);
 
   const save = async () => {
     setBusy(true);
     setError("");
     try {
-      const { data } = await api.post("/gate/visitors", { ...form, photo });
-      onDone({ title: `Welcome, ${data.name.split(" ")[0]}!`, line: `Checked in at ${time(data.in_at)}${data.meet ? ` · to meet ${data.meet}` : ""}`, photo });
+      const { data } = await api.post("/gate/visitors", { ...form, meet, photo });
+      const who = VISITOR_KINDS.find(([k]) => k === data.kind)?.[1].split(" ").slice(1).join(" ") || "Visitor";
+      onDone({ title: `Welcome, ${data.name.split(" ")[0]}!`, line: `${who} checked in${data.meet ? ` · to meet ${data.meet}` : ""}`, photo });
     } catch (err) {
       setError(err.response?.data?.error || "Could not save. Check the internet and try again.");
     } finally {
@@ -203,8 +218,8 @@ function Visitors({ api, today, onDone, onBack, reload }) {
       <div className="gt-screen-head">
         <button type="button" className="gt-back" onClick={onBack}>‹ Back</button><h2>Visitors</h2>
         <div className="gt-tabs">
-          <button type="button" className={tab === "new" ? "is-on" : ""} onClick={() => setTab("new")}>New visitor</button>
-          <button type="button" className={tab === "inside" ? "is-on" : ""} onClick={() => setTab("inside")}>Inside now ({inside.length})</button>
+          <button type="button" className={tab === "new" ? "is-on" : ""} onClick={() => setTab("new")}>Check in</button>
+          <button type="button" className={tab === "inside" ? "is-on" : ""} onClick={() => setTab("inside")}>Inside now ({inside.length}) · Check out</button>
         </div>
       </div>
       {tab === "inside" ? (
@@ -213,7 +228,7 @@ function Visitors({ api, today, onDone, onBack, reload }) {
             {inside.map((v) => (
               <div key={v.id} className="gt-visitor">
                 {v.photo ? <img src={v.photo} alt="" /> : <span className="gt-avatar">{v.name[0]}</span>}
-                <div><b>{v.name}</b><small>{[v.company, v.purpose, v.meet && `meets ${v.meet}`].filter(Boolean).join(" · ")}</small><em>In at {time(v.in_at)}{v.people > 1 ? ` · ${v.people} people` : ""}{v.vehicle ? ` · ${v.vehicle}` : ""}</em></div>
+                <div><b>{v.name}</b><small>{[VISITOR_KINDS.find(([k]) => k === v.kind)?.[1], v.company, v.purpose, v.meet && `meets ${v.meet}`].filter(Boolean).join(" · ")}</small><em>In at {time(v.in_at)}{v.vehicle ? ` · ${v.vehicle}` : ""}</em></div>
                 <button type="button" className="gt-btn is-out" onClick={() => checkOut(v)}>Check out</button>
               </div>
             ))}
@@ -222,26 +237,37 @@ function Visitors({ api, today, onDone, onBack, reload }) {
       ) : (
         <div className="gt-two">
           <div className="gt-form">
-            <label>Name *<input className="gt-input" value={form.name} onChange={set("name")} placeholder="Visitor's full name" /></label>
-            <label>Phone *<input className="gt-input" inputMode="numeric" value={form.phone} onChange={set("phone")} placeholder="10-digit mobile" maxLength={14} /></label>
-            <label>Coming from<input className="gt-input" value={form.company} onChange={set("company")} placeholder="Company / place" /></label>
-            <div className="gt-field">Purpose *
-              <div className="gt-chips">{PURPOSES.map((p) => <button key={p} type="button" className={form.purpose === p ? "is-on" : ""} onClick={() => setForm((f) => ({ ...f, purpose: p }))}>{p}</button>)}</div>
-            </div>
-            <label>Whom to meet<input className="gt-input" list="gt-staff" value={form.meet} onChange={set("meet")} placeholder="Person's name" /></label>
-            <datalist id="gt-staff">{(today?.staff || []).map((s) => <option key={s.id} value={s.name} />)}</datalist>
+            <label>Who is coming? *
+              <select className="gt-input is-big" value={form.kind} onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value, purpose: "" }))}>
+                {VISITOR_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
             <div className="gt-row">
-              <div className="gt-field">People
-                <div className="gt-stepper"><button type="button" onClick={() => setForm((f) => ({ ...f, people: Math.max(1, f.people - 1) }))}>−</button><b>{form.people}</b><button type="button" onClick={() => setForm((f) => ({ ...f, people: Math.min(50, f.people + 1) }))}>+</button></div>
-              </div>
-              <label>Vehicle no.<input className="gt-input" value={form.vehicle} onChange={set("vehicle")} placeholder="KA 01 AB 1234" /></label>
+              <label>Mobile number *<input className="gt-input" inputMode="numeric" value={form.phone} onChange={set("phone")} placeholder="10-digit mobile" maxLength={14} />{known && <small className="gt-known">✓ Visited before · details filled in</small>}</label>
+              <label>Name *<input className="gt-input" value={form.name} onChange={set("name")} placeholder="Full name" /></label>
             </div>
+            <label>Company<input className="gt-input" value={form.company} onChange={set("company")} placeholder={form.kind === "delivery" ? "e.g. Blue Dart, Swiggy, distributor" : "Which company"} /></label>
+            <label>Purpose of visit *
+              <select className="gt-input" value={form.purpose} onChange={set("purpose")}>
+                <option value="">— Select purpose —</option>
+                {PURPOSES[form.kind].map((p) => <option key={p}>{p}</option>)}
+              </select>
+            </label>
+            <label>Host (whom to meet)
+              <select className="gt-input" value={host} onChange={(e) => setHost(e.target.value)}>
+                <option value="">— Select person —</option>
+                {staff.map((s) => <option key={s.id} value={s.name}>{s.name}{s.role ? ` (${s.role})` : ""}</option>)}
+                <option value={OTHER_HOST}>Someone else…</option>
+              </select>
+            </label>
+            {host === OTHER_HOST && <input className="gt-input" value={form.meet} onChange={set("meet")} placeholder="Name of the person" />}
+            <label>Vehicle no. (optional)<input className="gt-input" value={form.vehicle} onChange={set("vehicle")} placeholder="KA 01 AB 1234" /></label>
           </div>
           <div className="gt-confirm">
-            <Camera facing="user" photo={photo} onPhoto={setPhoto} label="Visitor's photo *" />
+            <Camera facing="user" photo={photo} onPhoto={setPhoto} label="Photo *" />
             {error && <div className="gt-error">{error}</div>}
-            <button type="button" className="gt-btn is-big is-in" disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : "✅ Check in"}</button>
-            {!ok && <p className="gt-hint">Name, phone, purpose and photo are needed.</p>}
+            <button type="button" className="gt-btn is-big is-in" disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : "✅ Done · Check in"}</button>
+            {!ok && <p className="gt-hint">Mobile number, name, purpose and photo are needed.</p>}
           </div>
         </div>
       )}
@@ -250,24 +276,23 @@ function Visitors({ api, today, onDone, onBack, reload }) {
 }
 
 /* ---------- Stock inward / outward ---------- */
-function Stock({ api, today, direction, onDone, onBack }) {
+function Stock({ api, today, onDone, onBack }) {
+  const [direction, setDirection] = useState("in");
   const inward = direction === "in";
-  const [form, setForm] = useState({ party: "", vehicle: "", driver: "", doc_no: "", staff: "", notes: "" });
-  const [items, setItems] = useState([{ item: "", qty: "", unit: "boxes" }]);
+  const [form, setForm] = useState({ party: "", driver: "", driver_phone: "", cases: "", amount: "", doc_no: "", vehicle: "", staff: "", notes: "" });
   const [photos, setPhotos] = useState(["", ""]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
-  const setItem = (i, key, value) => setItems((list) => list.map((row, j) => (j === i ? { ...row, [key]: value } : row)));
-  const goodItems = items.filter((i) => i.item.trim() && Number(i.qty) > 0);
-  const ok = form.party.trim() && goodItems.length && photos[0];
+  const num = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value.replace(key === "cases" ? /\D/g : /[^\d.]/g, "") }));
+  const ok = form.party.trim() && form.driver.trim() && form.driver_phone.replace(/\D/g, "").length === 10 && Number(form.cases) > 0 && photos[0];
 
   const save = async () => {
     setBusy(true);
     setError("");
     try {
-      const { data } = await api.post("/gate/stock", { direction, ...form, items: goodItems, photos: photos.filter(Boolean) });
-      onDone({ title: inward ? "Stock inward saved" : "Stock outward saved", line: `${data.party} · ${goodItems.length} item${goodItems.length === 1 ? "" : "s"} · ${time(data.at)}`, photo: photos[0] });
+      const { data } = await api.post("/gate/stock", { direction, ...form, photos: photos.filter(Boolean) });
+      onDone({ title: inward ? "Stock inward saved" : "Stock outward saved", line: `${data.party} · ${data.cases} case${data.cases === 1 ? "" : "s"}${data.amount != null ? ` · ${rupees(data.amount)}` : ""}`, photo: photos[0] });
     } catch (err) {
       setError(err.response?.data?.error || "Could not save. Check the internet and try again.");
     } finally {
@@ -277,37 +302,40 @@ function Stock({ api, today, direction, onDone, onBack }) {
 
   return (
     <section className="gt-screen">
-      <div className="gt-screen-head"><button type="button" className="gt-back" onClick={onBack}>‹ Back</button><h2>{inward ? "Stock Inward" : "Stock Outward"}</h2><span className={`gt-chip is-${inward ? "in" : "out"}`}>{inward ? "Coming in" : "Going out"}</span></div>
+      <div className="gt-screen-head"><button type="button" className="gt-back" onClick={onBack}>‹ Back</button><h2>Stock In / Out</h2></div>
       <div className="gt-two">
         <div className="gt-form">
-          <label>{inward ? "From (supplier / party) *" : "To (party / location) *"}<input className="gt-input" value={form.party} onChange={set("party")} placeholder={inward ? "Who sent it" : "Where it is going"} /></label>
+          <label>Inward or outward? *
+            <select className={`gt-input is-big is-dir-${direction}`} value={direction} onChange={(e) => setDirection(e.target.value)}>
+              <option value="in">⬇️ Stock Inward (coming in)</option>
+              <option value="out">⬆️ Stock Outward (going out)</option>
+            </select>
+          </label>
+          <label>{inward ? "From distributor / company *" : "To distributor / company *"}
+            <input className="gt-input" list="gt-parties" value={form.party} onChange={set("party")} placeholder={inward ? "Who sent the goods" : "Where the goods are going"} />
+          </label>
+          <datalist id="gt-parties">{(today?.parties || []).map((p) => <option key={p} value={p} />)}</datalist>
           <div className="gt-row">
+            <label>{inward ? "Delivered by (name) *" : "Taken by (name) *"}<input className="gt-input" value={form.driver} onChange={set("driver")} placeholder="Delivery person's name" /></label>
+            <label>Mobile number *<input className="gt-input" inputMode="numeric" value={form.driver_phone} onChange={set("driver_phone")} placeholder="10-digit mobile" maxLength={14} /></label>
+          </div>
+          <div className="gt-row">
+            <label>How many cases? *<input className="gt-input is-num" inputMode="numeric" value={form.cases} onChange={num("cases")} placeholder="0" /></label>
+            <label>Amount value (₹)<input className="gt-input is-num" inputMode="decimal" value={form.amount} onChange={num("amount")} placeholder="₹ as on the invoice" /></label>
+          </div>
+          <div className="gt-row">
+            <label>Invoice / DC no.<input className="gt-input" value={form.doc_no} onChange={set("doc_no")} placeholder="On the bill or challan" /></label>
             <label>Vehicle no.<input className="gt-input" value={form.vehicle} onChange={set("vehicle")} placeholder="KA 01 AB 1234" /></label>
-            <label>Driver<input className="gt-input" value={form.driver} onChange={set("driver")} placeholder="Driver's name" /></label>
           </div>
-          <label>Invoice / DC no.<input className="gt-input" value={form.doc_no} onChange={set("doc_no")} placeholder="On the bill or challan" /></label>
-          <div className="gt-field">Items *
-            <div className="gt-items">
-              {items.map((row, i) => (
-                <div key={i} className="gt-item">
-                  <input className="gt-input" value={row.item} onChange={(e) => setItem(i, "item", e.target.value)} placeholder="Item" />
-                  <input className="gt-input is-qty" inputMode="decimal" value={row.qty} onChange={(e) => setItem(i, "qty", e.target.value.replace(/[^\d.]/g, ""))} placeholder="Qty" />
-                  <select className="gt-input is-unit" value={row.unit} onChange={(e) => setItem(i, "unit", e.target.value)}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select>
-                  {items.length > 1 && <button type="button" className="gt-x" onClick={() => setItems((list) => list.filter((_, j) => j !== i))} aria-label="Remove item">×</button>}
-                </div>
-              ))}
-              <button type="button" className="gt-btn is-ghost" onClick={() => setItems((list) => [...list, { item: "", qty: "", unit: list[list.length - 1]?.unit || "boxes" }])}>+ Add item</button>
-            </div>
-          </div>
-          <label>{inward ? "Received by" : "Sent by"}<select className="gt-input" value={form.staff} onChange={set("staff")}><option value="">Choose</option>{(today?.staff || []).map((s) => <option key={s.id}>{s.name}</option>)}</select></label>
+          <label>{inward ? "Received by" : "Sent by"}<select className="gt-input" value={form.staff} onChange={set("staff")}><option value="">— Select —</option>{[...(today?.staff || [])].sort((x, y) => x.name.localeCompare(y.name)).map((s) => <option key={s.id}>{s.name}</option>)}</select></label>
           <label>Notes<input className="gt-input" value={form.notes} onChange={set("notes")} placeholder="Damage, shortage, anything to note" /></label>
         </div>
         <div className="gt-confirm">
           <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos((list) => [p, list[1]])} label="Goods photo *" />
           {photos[0] && <Camera facing="environment" photo={photos[1]} onPhoto={(p) => setPhotos((list) => [list[0], p])} label="Invoice / DC photo (optional)" />}
           {error && <div className="gt-error">{error}</div>}
-          <button type="button" className={`gt-btn is-big ${inward ? "is-in" : "is-out"}`} disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : inward ? "✅ Save inward" : "✅ Save outward"}</button>
-          {!ok && <p className="gt-hint">{inward ? "From" : "To"}, at least one item with quantity, and the goods photo are needed.</p>}
+          <button type="button" className={`gt-btn is-big ${inward ? "is-in" : "is-out"}`} disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : inward ? "✅ Done · Save inward" : "✅ Done · Save outward"}</button>
+          {!ok && <p className="gt-hint">Distributor / company, delivery person's name and mobile, cases and the goods photo are needed.</p>}
         </div>
       </div>
     </section>
@@ -357,7 +385,7 @@ function Tablet({ tabletKey, onBadKey }) {
               <em>{today ? `${today.present} inside now · ${today.came} came today` : "…"}</em>
             </button>
             <button type="button" className="gt-tile" onClick={() => setScreen("visitors")}>
-              <span className="gt-tile-icon">🪪</span><b>Visitors</b><small>Check in with a photo · check out</small>
+              <span className="gt-tile-icon">🪪</span><b>Visitors</b><small>Visitors, vendors, delivery · photo</small>
               <em>{today ? `${today.visitors_inside.length} inside now` : "…"}</em>
             </button>
             <button type="button" className="gt-tile" onClick={() => setScreen("stock")}>
@@ -365,17 +393,9 @@ function Tablet({ tabletKey, onBadKey }) {
               <em>{today ? `Today: ${today.stock_in} in · ${today.stock_out} out` : "…"}</em>
             </button>
           </section>
-        ) : screen === "stock" ? (
-          <section className="gt-screen">
-            <div className="gt-screen-head"><button type="button" className="gt-back" onClick={home}>‹ Back</button><h2>Stock</h2></div>
-            <div className="gt-home is-two">
-              <button type="button" className="gt-tile is-in" onClick={() => setScreen("stock-in")}><span className="gt-tile-icon">⬇️</span><b>Stock Inward</b><small>Goods coming in</small></button>
-              <button type="button" className="gt-tile is-out" onClick={() => setScreen("stock-out")}><span className="gt-tile-icon">⬆️</span><b>Stock Outward</b><small>Goods going out</small></button>
-            </div>
-          </section>
         ) : screen === "attendance" ? <Attendance api={api} today={today} onDone={finish} onBack={home} />
           : screen === "visitors" ? <Visitors api={api} today={today} onDone={finish} onBack={home} reload={load} />
-          : <Stock api={api} today={today} direction={screen === "stock-in" ? "in" : "out"} onDone={finish} onBack={() => setScreen("stock")} />}
+          : <Stock api={api} today={today} onDone={finish} onBack={home} />}
       </main>
     </div>
   );

@@ -6827,3 +6827,25 @@ html.theme-barbie .lc-head, html.theme-barbie .lc-avatar, html.theme-barbie .lt-
 .gr-link-actions { display: flex; gap: 8px; }
 .gr-link-actions button, .gr-link-actions a { border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; }
 .gr-link-actions .is-main { background: #111; color: #f2c94c; border-color: #111; }
+/* Gate tablet: tiles in the middle of the screen; big drop-downs; numbered steps */
+.gt-home { min-height: calc(100vh - 190px); align-content: center; margin-top: 0; }
+select.gt-input { appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 48px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%23f2c94c' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 18px center; }
+select.gt-input option { background: #141416; color: #f6f1e3; }
+.gt-input.is-big { font-size: 20px; font-weight: 600; padding: 18px 20px; padding-right: 52px; border-color: rgba(242, 201, 76, 0.45); }
+.gt-input.is-dir-in { border-color: rgba(52, 199, 89, 0.6); }
+.gt-input.is-dir-out { border-color: rgba(255, 149, 0, 0.6); }
+.gt-input.is-num { font-size: 20px; font-weight: 700; }
+.gt-step { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; color: var(--ivory); letter-spacing: 0.02em; }
+.gt-step span { width: 30px; height: 30px; border-radius: 50%; background: var(--grad); color: #0a0a0b; display: grid; place-items: center; font-size: 15px; font-weight: 800; }
+.gt-mark { border-radius: 12px; padding: 12px 16px; font-weight: 700; font-size: 16px; }
+.gt-mark.is-in { background: rgba(52, 199, 89, 0.12); color: #6be38a; border: 1px solid rgba(52, 199, 89, 0.35); }
+.gt-mark.is-out { background: rgba(255, 149, 0, 0.12); color: #ffb648; border: 1px solid rgba(255, 149, 0, 0.35); }
+.gt-known { color: #6be38a; font-weight: 600; font-size: 13px; }
+@media (max-width: 900px) { .gt-home { min-height: 0; } }
+.gr-totals { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.gr-totals span { border-radius: 10px; padding: 8px 12px; font-size: 13px; border: 1px solid var(--border); }
+.gr-totals .is-in { background: rgba(22, 163, 74, 0.08); color: #15803d; }
+.gr-totals .is-out { background: rgba(234, 88, 12, 0.08); color: #c2410c; }
+.gr-pill.is-kind-visitor { background: #eef2ff; color: #3730a3; }
+.gr-pill.is-kind-vendor { background: #fef3c7; color: #92400e; }
+.gr-pill.is-kind-delivery { background: #e0f2fe; color: #075985; }
