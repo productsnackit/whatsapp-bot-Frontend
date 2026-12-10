@@ -6959,3 +6959,28 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 .gt-battery.is-low b { color: #ff7a70; }
 .gt-battery.is-charging .gt-battery-body > span { background: var(--gold); }
 .gt-battery-bolt { color: var(--gold); }
+
+/* ===== Gate Register: Excel-style sheets ===== */
+.gr-excel { background: #0f7b3e !important; color: #fff !important; border-color: #0f7b3e !important; font-weight: 700 !important; }
+.gr-excel:disabled { opacity: 0.7; }
+.gs-card { background: var(--surface, #fff); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px 16px; }
+.gs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.gs-head h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-primary, #191919); }
+.gs-head small { font-size: 12px; color: var(--text-muted, #777); }
+.gs-wrap { overflow: auto; max-height: calc(100vh - 290px); min-height: 120px; border: 1px solid #cfd5df; border-radius: 6px; background: #fff; }
+.gs { border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; min-width: 100%; }
+.gs th { position: sticky; top: 0; z-index: 2; background: #eef1f6; color: #2f3644; font-weight: 700; font-size: 12px; text-align: left; padding: 8px 10px; border-bottom: 1px solid #c9d0db; border-right: 1px solid #dde2ea; white-space: nowrap; cursor: pointer; user-select: none; }
+.gs th:hover { background: #e3e8f1; }
+.gs th .gs-sort { color: #0f7b3e; margin-left: 4px; font-size: 10px; }
+.gs td { padding: 6px 10px; border-bottom: 1px solid #e6e9ef; border-right: 1px solid #e6e9ef; color: #191919; white-space: nowrap; vertical-align: middle; }
+.gs tbody tr:nth-child(even) td { background: #f9fafc; }
+.gs tbody tr:hover td { background: #eaf3ff; }
+.gs .is-num { text-align: right; }
+.gs .gs-rn { position: sticky; left: 0; z-index: 1; width: 40px; min-width: 40px; text-align: center; color: #8b93a3; background: #f3f5f9 !important; font-size: 11px; border-right: 1px solid #c9d0db; cursor: default; }
+.gs th.gs-rn { z-index: 3; }
+.gs tfoot td { position: sticky; bottom: 0; z-index: 1; background: #e8f3ec !important; font-weight: 800; border-top: 2px solid #9fcbb0; }
+.gs td.is-wrap { white-space: normal; min-width: 180px; max-width: 320px; }
+.gs .gr-pill { font-size: 11px; }
+.gs .gr-marks { flex-wrap: nowrap; }
+.gs-empty { padding: 26px; text-align: center; color: var(--text-muted, #777); font-size: 13px; }
+.gs-count { font-size: 12px; color: var(--text-muted, #777); }

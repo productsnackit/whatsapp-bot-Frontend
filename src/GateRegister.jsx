@@ -23,16 +23,6 @@ function rangeFor(preset) {
   return { from: addDays(t, -6), to: t };
 }
 
-function downloadCsv(name, rows) {
-  const csv = rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
-  const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: "text/csv" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 function Thumb({ src, onOpen, label }) {
   if (!src) return <span className="gr-nophoto" title="Photo deleted after 90 days, or not taken">—</span>;
   return <button type="button" className="gr-thumb" onClick={() => onOpen(src)} title={label}><img src={src} alt={label} loading="lazy" /></button>;
@@ -72,11 +62,48 @@ const KIND_LABEL = { visitor: "Visitor", vendor: "Vendor", samples: "Samples", d
 const ROLE_LABEL = { helper: "Helper", security: "Security" };
 const ASSET_LABEL = { machine: "🗄️ Machine", device: "💻 Device", sim: "📶 SIM", part: "🔧 Machine part", other: "📦 Other" };
 const SUB_LABEL = { regular: "Regular stock", expired: "Expired" };
+const num = (n) => Number(n || 0).toLocaleString("en-IN");
 const money = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+/* An Excel-style sheet: row numbers, grid lines, a fixed header, click a column to sort,
+   a total row. cols: [label, value(row) for sorting, show(row) to display, { num, wrap }]. */
+function Sheet({ title, note, cols, rows, total, empty }) {
+  const [sort, setSort] = useState({ col: -1, dir: 1 });
+  const sorted = useMemo(() => {
+    if (sort.col < 0) return rows;
+    const get = cols[sort.col][1];
+    return [...rows].sort((x, y) => {
+      const a = get(x); const b = get(y);
+      if (a === b) return 0;
+      if (a === "" || a == null) return 1;
+      if (b === "" || b == null) return -1;
+      return (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "en", { numeric: true })) * sort.dir;
+    });
+  }, [rows, cols, sort]);
+  const click = (i) => setSort((s) => (s.col === i ? { col: i, dir: -s.dir } : { col: i, dir: 1 }));
+  return (
+    <div className="gs-card">
+      <div className="gs-head"><h3>{title}</h3><span className="gs-count">{note ? `${note} · ` : ""}{rows.length} row{rows.length === 1 ? "" : "s"}</span></div>
+      {!rows.length ? <div className="gs-wrap"><p className="gs-empty">{empty || "Nothing in these dates."}</p></div> : (
+        <div className="gs-wrap">
+          <table className="gs">
+            <thead><tr><th className="gs-rn">#</th>{cols.map(([label, , , o = {}], i) => <th key={label} className={o.num ? "is-num" : ""} onClick={() => click(i)} title="Click to sort">{label}{sort.col === i && <span className="gs-sort">{sort.dir > 0 ? "▲" : "▼"}</span>}</th>)}</tr></thead>
+            <tbody>{sorted.map((r, n) => <tr key={r.id ?? r.key ?? n}><td className="gs-rn">{n + 1}</td>{cols.map(([label, get, show, o = {}]) => { const v = show ? show(r) : get(r); return <td key={label} className={`${o.num ? "is-num" : ""}${o.wrap ? " is-wrap" : ""}`}>{v === "" || v == null ? "—" : v}</td>; })}</tr>)}</tbody>
+            {total && <tfoot><tr><td className="gs-rn">Σ</td>{cols.map(([label], i) => <td key={label} className={cols[i][3]?.num ? "is-num" : ""}>{total[i] ?? ""}</td>)}</tr></tfoot>}
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const dateCell = (at) => (at ? dayLabel(dayOf(at)) : "");
+const inOut = (d) => <span className={`gr-pill ${d === "in" ? "is-in" : "is-out"}`}>{d === "in" ? "⬇ Inward" : "⬆ Outward"}</span>;
 
 export default function GateRegister({ token }) {
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
-  const [tab, setTab] = useState("attendance");
+  const [tab, setTab] = useState("summary");
+  const [downloading, setDownloading] = useState(false);
   const [preset, setPreset] = useState("7d");
   const [range, setRange] = useState(() => rangeFor("7d"));
   const [data, setData] = useState({ marks: [], staff: [], visitors: [], stock: [], machines: [] });
@@ -146,8 +173,31 @@ export default function GateRegister({ token }) {
   const goodsOf = (category) => data.stock.filter((s) => (s.category || "stock") === category && (stockDir === "all" || s.direction === stockDir) && (!q || `${s.party} ${s.driver || ""} ${s.driver_phone || ""} ${s.vehicle || ""} ${s.doc_no || ""} ${(s.items || []).map((i) => i.item).join(" ")}`.toLowerCase().includes(q)));
   const stock = goodsOf(tab === "returns" ? "return" : "stock");
   const machines = data.machines.filter((m) => (stockDir === "all" || m.direction === stockDir) && (!q || `${m.serial || ""} ${m.device_name || ""} ${m.vendor_device_id || ""} ${m.vendor || ""} ${m.company || ""} ${m.sim_number || ""} ${m.person || ""}`.toLowerCase().includes(q)));
-  const stockTotals = (dir) => stock.filter((s) => s.direction === dir).reduce((t, s) => ({ n: t.n + 1, cases: t.cases + (s.cases || 0), amount: t.amount + Number(s.amount || 0) }), { n: 0, cases: 0, amount: 0 });
   const inside = data.visitors.filter((v) => !v.out_at);
+  const deptOf = useMemo(() => new Map(data.staff.map((x) => [x.id, x.role || ""])), [data.staff]);
+  const summaryRows = useMemo(() => {
+    const inRange = (at) => { const d = dayOf(at); return d >= range.from && d <= range.to; };
+    const vis = data.visitors.filter((v) => inRange(v.in_at));
+    const goods = (cat, dir, sub) => data.stock.filter((x) => (x.category || "stock") === cat && x.direction === dir && (!sub || x.sub === sub));
+    const g = (list) => [list.length, list.reduce((t, x) => t + (x.cases || 0), 0), list.reduce((t, x) => t + Number(x.amount || 0), 0)];
+    const emp = days.filter((d) => !d.crew);
+    const ASSETS = { machine: "Machine", device: "Device", sim: "SIM", part: "Machine part", other: "Other" };
+    return [
+      ["Attendance", "Employee days present", emp.length, "", ""],
+      ["Attendance", "Employee hours (total)", Math.round(emp.reduce((t, d) => t + d.ms, 0) / 36e5), "", ""],
+      ["Attendance", "Helpers IN", data.marks.filter((m) => m.role === "helper" && m.kind === "in").length, "", ""],
+      ["Attendance", "Security IN", data.marks.filter((m) => m.role === "security" && m.kind === "in").length, "", ""],
+      ...Object.entries(KIND_LABEL).map(([k, l]) => ["Visitors", l, vis.filter((v) => (v.kind || "visitor") === k).length, "", ""]),
+      ["Visitors", "Still inside now", inside.length, "", ""],
+      ["Stock", "Inward", ...g(goods("stock", "in"))],
+      ["Stock", "Outward", ...g(goods("stock", "out"))],
+      ["Returns", "Inward", ...g(goods("return", "in"))],
+      ["Returns", "Outward · Regular stock", ...g(goods("return", "out", "regular"))],
+      ["Returns", "Outward · Expired", ...g(goods("return", "out", "expired"))],
+      ...Object.entries(ASSETS).flatMap(([k, l]) => ["in", "out"].map((dir) => ["Assets", `${l} · ${dir === "in" ? "Inward" : "Outward"}`, data.machines.filter((m) => (m.asset_type || "machine") === k && m.direction === dir).length, "", ""])),
+    ].map((r, i) => Object.assign(r, { key: i }));
+  }, [data, days, range, inside.length]);
+  const stockTotals = (dir) => stock.filter((s) => s.direction === dir).reduce((t, s) => ({ n: t.n + 1, cases: t.cases + (s.cases || 0), amount: t.amount + Number(s.amount || 0) }), { n: 0, cases: 0, amount: 0 });
   const presentNow = data.staff.filter((s) => s.active && s.last?.kind === "in").length;
 
   const addStaff = async (e) => {
@@ -158,13 +208,25 @@ export default function GateRegister({ token }) {
   const editStaff = async (s, changes) => {
     try { await API.patch(`/gate/staff/${s.id}`, changes, { headers }); load(); } catch (err) { setError(err.response?.data?.error || "Could not save"); }
   };
-  const exportCsv = () => {
-    const tag = `${range.from}_to_${range.to}`;
-    if (tab === "attendance") downloadCsv(`attendance_${tag}.csv`, [["Date", "Name", "First IN", "Last OUT", "Hours", "Marks"], ...shownDays.map((d) => [d.day, d.name, time(d.firstIn), d.inside ? "Inside" : d.noOut ? "No OUT" : time(d.lastOut), d.crew ? `${d.ins} IN, ${d.outs} OUT` : hoursText(d.ms), d.marks.map((m) => `${m.kind.toUpperCase()} ${time(m.at)}`).join(" · ")])]);
-    if (tab === "visitors") downloadCsv(`visitors_${tag}.csv`, [["Type", "Name", "Phone", "Email", "Company", "Purpose", "Host", "People", "Vehicle", "In", "Out"], ...visitors.map((v) => [KIND_LABEL[v.kind || "visitor"], v.name, v.phone, v.email, v.company, v.purpose, v.meet, v.people, v.vehicle, when(v.in_at), v.out_at ? when(v.out_at) : "Inside"])]);
-    if (tab === "machines") downloadCsv(`assets_${tag}.csv`, [["Date & time", "In/Out", "Asset", "Brand", "Device fitted", "Name", "Serial number", "Vendor device ID", "Vendor", "Connection", "SIM number", "Company", "Brought / taken by", "Mobile", "Handled by", "Notes"], ...machines.map((m) => [when(m.at), m.direction === "in" ? "Inward" : "Outward", ({ machine: "Machine", device: "Device", sim: "SIM", part: "Machine part", other: "Other" })[m.asset_type || "machine"], m.brand, m.has_device == null ? "" : m.has_device ? "Yes" : "No", m.device_name, m.serial, m.vendor_device_id, m.vendor, m.connectivity === "sim" ? "SIM" : m.connectivity === "wifi" ? "Wi-Fi" : "", m.sim_number, m.company, m.person, m.person_phone, m.staff, m.notes])]);
-    if (tab === "stock" || tab === "returns") downloadCsv(`${tab}_${tag}.csv`, [["Date & time", "In/Out", ...(tab === "returns" ? ["Regular / expired"] : []), "Distributor / company", "Cases", "Amount (Rs)", "Delivery person", "Mobile", "Vehicle", "Invoice / DC", "Items", "Handled by", "Notes"], ...stock.map((s) => [when(s.at), s.direction === "in" ? "Inward" : "Outward", ...(tab === "returns" ? [SUB_LABEL[s.sub] || ""] : []), s.party, s.cases ?? "", s.amount ?? "", s.driver, s.driver_phone, s.vehicle, s.doc_no, (s.items || []).map((i) => `${i.item} ${i.qty} ${i.unit}`).join("; "), s.staff, s.notes])]);
+  // The whole register for the chosen dates as one Excel file (a sheet per category).
+  const downloadExcel = async () => {
+    setDownloading(true);
+    setError("");
+    try {
+      const { data: blob } = await API.get("/gate/export", { headers, params: { from: range.from, to: range.to }, responseType: "blob", timeout: 120000 });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Snackit_Gate_Register_${range.from}_to_${range.to}.xlsx`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch {
+      setError("Could not make the Excel file. Try again in a minute.");
+    } finally {
+      setDownloading(false);
+    }
   };
+
 
   return (
     <div className="gr-page">
@@ -192,105 +254,105 @@ export default function GateRegister({ token }) {
 
       <div className="gr-controls">
         <div className="gr-tabs">
-          {[["attendance", "🕘 Attendance"], ["visitors", "🪪 Visitors"], ["stock", "📦 Stock In / Out"], ["returns", "↩️ Returns"], ["machines", "🗄️ Assets"], ["staff", "👥 Staff"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{l}</button>)}
+          {[["summary", "📋 Summary"], ["attendance", "🕘 Attendance"], ["visitors", "🪪 Visitors"], ["stock", "📦 Stock In / Out"], ["returns", "↩️ Returns"], ["machines", "🗄️ Assets"], ["staff", "👥 Staff"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{l}</button>)}
         </div>
         {tab !== "staff" && <div className="gr-range">
           <select value={preset} onChange={(e) => choose(e.target.value)}>{PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}<option value="custom">Custom</option></select>
           {preset === "custom" && <><input type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} /><span>to</span><input type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} /></>}
-          <input className="gr-find" placeholder="Search" value={find} onChange={(e) => setFind(e.target.value)} />
+          {tab !== "summary" && <input className="gr-find" placeholder="Search" value={find} onChange={(e) => setFind(e.target.value)} />}
           {tab === "visitors" && <select value={visitorKind} onChange={(e) => setVisitorKind(e.target.value)}><option value="all">All types</option>{Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
           {["stock", "returns", "machines"].includes(tab) && <select value={stockDir} onChange={(e) => setStockDir(e.target.value)}><option value="all">In & out</option><option value="in">Inward</option><option value="out">Outward</option></select>}
-          <button type="button" onClick={exportCsv}>⬇ Excel (CSV)</button>
+          <button type="button" className="gr-excel" onClick={downloadExcel} disabled={downloading} title="Every category in one Excel file: Summary, Attendance, Visitors, Stock, Returns, Assets, Distributors, Staff">{downloading ? "Making Excel…" : "⬇ Download Excel"}</button>
           <button type="button" onClick={load} disabled={loading}>{loading ? "…" : "⟳"}</button>
         </div>}
       </div>
       {error && <div className="gr-error">{error}</div>}
 
+      {tab === "summary" && <Sheet title={`Summary · ${dayLabel(range.from)} – ${dayLabel(range.to)}`} note="every category for these dates"
+        cols={[["Category", (r) => r[0], (r) => <b>{r[0]}</b>], ["What", (r) => r[1]], ["Entries", (r) => r[2], (r) => num(r[2]), { num: 1 }], ["Cases", (r) => r[3], (r) => (r[3] === "" ? "" : num(r[3])), { num: 1 }], ["Amount", (r) => r[4], (r) => (r[4] === "" ? "" : money(r[4])), { num: 1 }]]}
+        rows={summaryRows} />}
+
       {tab === "attendance" && <>
-        {summary.length > 0 && <div className="gr-card">
-          <h3>Summary · {dayLabel(range.from)} – {dayLabel(range.to)}</h3>
-          <div className="gr-table-wrap"><table className="gr-table">
-            <thead><tr><th>Name</th><th className="is-num">Days present</th><th className="is-num">Total hours</th><th className="is-num">Average a day</th></tr></thead>
-            <tbody>{summary.map((s) => <tr key={s.name}><td><b>{s.name}</b></td><td className="is-num">{s.days}</td><td className="is-num">{hoursText(s.ms)}</td><td className="is-num">{hoursText(s.days ? s.ms / s.days : 0)}</td></tr>)}</tbody>
-          </table></div>
-        </div>}
-        <div className="gr-card">
-          <h3>Day by day</h3>
-          {!shownDays.length ? <p className="gr-empty">No attendance in these dates. Staff mark IN / OUT on the gate tablet.</p> : (
-            <div className="gr-table-wrap"><table className="gr-table">
-              <thead><tr><th>Date</th><th>Name</th><th>First IN</th><th>Last OUT</th><th className="is-num">Hours</th><th>Marks (selfies)</th></tr></thead>
-              <tbody>{shownDays.map((d) => (
-                <tr key={d.key}>
-                  <td>{dayLabel(d.day)}</td><td><b>{d.name}</b></td><td>{time(d.firstIn)}</td>
-                  <td>{d.inside ? <span className="gr-pill is-in">Inside</span> : d.noOut ? <span className="gr-pill is-warn">No OUT</span> : time(d.lastOut)}</td>
-                  <td className="is-num">{d.crew ? <small>{d.ins} IN · {d.outs} OUT</small> : <b>{hoursText(d.ms)}</b>}</td>
-                  <td><div className="gr-marks">{d.marks.map((m) => <span key={m.id} className={`gr-mark is-${m.kind}`}><Thumb src={m.photo} onOpen={setPhoto} label={`${m.name} ${m.kind}`} />{m.kind.toUpperCase()} {time(m.at)}</span>)}</div></td>
-                </tr>
-              ))}</tbody>
-            </table></div>
-          )}
-        </div>
+        <Sheet title="Attendance · day by day" note="employees with hours; helpers and security by selfie"
+          cols={[
+            ["Date", (d) => d.day, (d) => dayLabel(d.day)],
+            ["Name", (d) => d.name, (d) => <b>{d.name}</b>],
+            ["Type", (d) => (d.crew ? ROLE_LABEL[d.role] : "Employee")],
+            ["Department", (d) => (d.staff_id ? deptOf.get(d.staff_id) || "" : "")],
+            ["First IN", (d) => d.firstIn || "", (d) => (d.firstIn ? time(d.firstIn) : "")],
+            ["Last OUT", (d) => d.lastOut || "", (d) => (d.inside ? <span className="gr-pill is-in">Inside</span> : d.noOut ? <span className="gr-pill is-warn">No OUT</span> : d.lastOut ? time(d.lastOut) : "")],
+            ["Hours", (d) => (d.crew ? "" : d.ms), (d) => (d.crew ? "" : <b>{hoursText(d.ms)}</b>), { num: 1 }],
+            ["IN", (d) => d.marks.filter((m) => m.kind === "in").length, null, { num: 1 }],
+            ["OUT", (d) => d.marks.filter((m) => m.kind === "out").length, null, { num: 1 }],
+            ["Marks (selfies)", () => "", (d) => <div className="gr-marks">{d.marks.map((m) => <span key={m.id} className={`gr-mark is-${m.kind}`}>{m.photo ? <Thumb src={m.photo} onOpen={setPhoto} label={`${m.name} ${m.kind}`} /> : null}{m.kind.toUpperCase()} {time(m.at)}</span>)}</div>],
+          ]}
+          rows={shownDays} empty="No attendance in these dates. Staff mark IN / OUT on the gate tablet." />
+        <Sheet title="Attendance · per employee" note={`${dayLabel(range.from)} – ${dayLabel(range.to)}`}
+          cols={[["Name", (s) => s.name, (s) => <b>{s.name}</b>], ["Days present", (s) => s.days, null, { num: 1 }], ["Total hours", (s) => s.ms, (s) => hoursText(s.ms), { num: 1 }], ["Average a day", (s) => (s.days ? s.ms / s.days : 0), (s) => hoursText(s.days ? s.ms / s.days : 0), { num: 1 }]]}
+          rows={summary} empty="No employee attendance in these dates." />
       </>}
 
-      {tab === "visitors" && <div className="gr-card">
-        <h3>Visitors {inside.length > 0 && <span className="gr-pill is-in">{inside.length} inside now</span>}</h3>
-        {!visitors.length ? <p className="gr-empty">No visitors in these dates.</p> : (
-          <div className="gr-table-wrap"><table className="gr-table">
-            <thead><tr><th>Photo</th><th>Type</th><th>Name</th><th>Phone / email</th><th>Company</th><th>Purpose</th><th>Host</th><th className="is-num">People</th><th>Vehicle</th><th>In</th><th>Out</th></tr></thead>
-            <tbody>{visitors.map((v) => (
-              <tr key={v.id}>
-                <td><Thumb src={v.photo} onOpen={setPhoto} label={v.name} /></td><td><span className={`gr-pill is-kind-${v.kind || "visitor"}`}>{KIND_LABEL[v.kind || "visitor"]}</span></td><td><b>{v.name}</b></td><td>{v.phone || "—"}{v.email && <small className="gr-note">{v.email}</small>}</td><td>{v.company || "—"}</td><td>{v.purpose || "—"}</td><td>{v.meet || "—"}</td>
-                <td className="is-num">{v.people}</td><td>{v.vehicle || "—"}</td><td>{when(v.in_at)}</td>
-                <td>{v.out_at ? when(v.out_at) : <span className="gr-pill is-in">Inside</span>}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </div>}
+      {tab === "visitors" && <Sheet title="Visitors" note={inside.length ? `${inside.length} inside now` : ""}
+        cols={[
+          ["Date", (v) => v.in_at, (v) => dateCell(v.in_at)],
+          ["In", (v) => v.in_at, (v) => time(v.in_at)],
+          ["Out", (v) => v.out_at || "~", (v) => (v.out_at ? time(v.out_at) : <span className="gr-pill is-in">Inside</span>)],
+          ["Minutes inside", (v) => (v.out_at ? Math.round((new Date(v.out_at) - new Date(v.in_at)) / 60000) : ""), null, { num: 1 }],
+          ["Type", (v) => KIND_LABEL[v.kind || "visitor"], (v) => <span className={`gr-pill is-kind-${v.kind || "visitor"}`}>{KIND_LABEL[v.kind || "visitor"]}</span>],
+          ["Name", (v) => v.name, (v) => <b>{v.name}</b>],
+          ["Mobile", (v) => v.phone || ""],
+          ["Email", (v) => v.email || ""],
+          ["Company", (v) => v.company || ""],
+          ["Purpose", (v) => v.purpose || ""],
+          ["Host", (v) => v.meet || ""],
+          ["People", (v) => v.people || 1, null, { num: 1 }],
+          ["Vehicle", (v) => v.vehicle || ""],
+          ["Photo", () => "", (v) => (v.photo ? <Thumb src={v.photo} onOpen={setPhoto} label={v.name} /> : "")],
+        ]}
+        rows={visitors} total={["", "", "", "", "", `${visitors.length} visitors`]} empty="No visitors in these dates." />}
 
-      {(tab === "stock" || tab === "returns") && <div className="gr-card">
-        <h3>{tab === "returns" ? "Returns inward / outward" : "Stock inward / outward"} <small>a register only · Live Stock is not changed</small></h3>
-        {stock.length > 0 && <div className="gr-totals">{["in", "out"].map((dir) => { const t = stockTotals(dir); return t.n ? <span key={dir} className={dir === "in" ? "is-in" : "is-out"}>{dir === "in" ? "⬇ Inward" : "⬆ Outward"}: <b>{t.n}</b> entries · <b>{t.cases.toLocaleString("en-IN")}</b> cases · <b>{money(t.amount)}</b></span> : null; })}</div>}
-        {!stock.length ? <p className="gr-empty">No {tab === "returns" ? "returns" : "stock entries"} in these dates.</p> : (
-          <div className="gr-table-wrap"><table className="gr-table">
-            <thead><tr><th>Date & time</th><th></th><th>Distributor / company</th><th className="is-num">Cases</th><th className="is-num">Amount</th><th>Delivery person</th><th>Vehicle</th><th>Invoice / DC</th><th>Handled by</th><th>Photos</th></tr></thead>
-            <tbody>{stock.map((s) => (
-              <tr key={s.id}>
-                <td>{when(s.at)}</td>
-                <td><span className={`gr-pill ${s.direction === "in" ? "is-in" : "is-out"}`}>{s.direction === "in" ? "⬇ Inward" : "⬆ Outward"}</span>{s.sub && <span className={`gr-pill ${s.sub === "expired" ? "is-warn" : "is-kind-visitor"}`}>{SUB_LABEL[s.sub]}</span>}</td>
-                <td><b>{s.party}</b>{s.notes && <small className="gr-note">{s.notes}</small>}</td>
-                <td className="is-num"><b>{s.cases ?? "—"}</b>{(s.items || []).length > 0 && <ul className="gr-items">{s.items.map((i, n) => <li key={n}>{i.item} <b>{i.qty} {i.unit}</b></li>)}</ul>}</td>
-                <td className="is-num">{s.amount != null ? money(s.amount) : "—"}</td>
-                <td>{s.driver || "—"}{s.driver_phone && <small className="gr-note">{s.driver_phone}</small>}</td>
-                <td>{s.vehicle || "—"}</td><td>{s.doc_no || "—"}</td><td>{s.staff || "—"}</td>
-                <td><div className="gr-marks">{(s.photos || []).length ? s.photos.map((p, n) => <Thumb key={n} src={p} onOpen={setPhoto} label={n ? "Invoice / DC" : "Goods"} />) : <Thumb src="" />}</div></td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </div>}
+      {(tab === "stock" || tab === "returns") && <Sheet title={tab === "returns" ? "Returns inward / outward" : "Stock inward / outward"} note="a register only · Live Stock is not changed"
+        cols={[
+          ["Date", (s) => s.at, (s) => dateCell(s.at)],
+          ["Time", (s) => s.at, (s) => time(s.at)],
+          ["In / Out", (s) => s.direction, (s) => inOut(s.direction)],
+          ...(tab === "returns" ? [["Regular / Expired", (s) => SUB_LABEL[s.sub] || "", (s) => (s.sub ? <span className={`gr-pill ${s.sub === "expired" ? "is-warn" : "is-kind-visitor"}`}>{SUB_LABEL[s.sub]}</span> : "")]] : []),
+          ["Distributor / company", (s) => s.party || "", (s) => <b>{s.party}</b>],
+          ["Cases", (s) => s.cases ?? "", (s) => (s.cases == null ? "" : num(s.cases)), { num: 1 }],
+          ["Amount", (s) => (s.amount == null ? "" : Number(s.amount)), (s) => (s.amount == null ? "" : money(s.amount)), { num: 1 }],
+          ["Delivery person", (s) => s.driver || ""],
+          ["Mobile", (s) => s.driver_phone || ""],
+          ["Invoice / DC", (s) => s.doc_no || ""],
+          ["Vehicle", (s) => s.vehicle || ""],
+          ["Handled by", (s) => s.staff || ""],
+          ["Notes", (s) => s.notes || "", null, { wrap: 1 }],
+          ["Photos", () => "", (s) => ((s.photos || []).length ? <div className="gr-marks">{s.photos.map((ph, n) => <Thumb key={n} src={ph} onOpen={setPhoto} label={n ? "Invoice / DC" : "Goods"} />)}</div> : "")],
+        ]}
+        rows={stock}
+        total={(() => { const lead = tab === "returns" ? 5 : 4; const t = Array(lead).fill(""); t[lead - 1] = `In ${stockTotals("in").cases} · Out ${stockTotals("out").cases} cases`; return [...t, num(stock.reduce((x, s) => x + (s.cases || 0), 0)), money(stock.reduce((x, s) => x + Number(s.amount || 0), 0))]; })()}
+        empty={`No ${tab === "returns" ? "returns" : "stock entries"} in these dates.`} />}
 
-      {tab === "machines" && <div className="gr-card">
-        <h3>Assets inward / outward <small>machines, devices and SIMs coming in or going out</small></h3>
-        {!machines.length ? <p className="gr-empty">No assets in these dates.</p> : (
-          <div className="gr-table-wrap"><table className="gr-table">
-            <thead><tr><th>Date & time</th><th></th><th>Asset</th><th>Vendor device ID</th><th>Device</th><th>Connection / SIM</th><th>Company / location</th><th>Brought / taken by</th><th>Handled by</th><th>Photos</th></tr></thead>
-            <tbody>{machines.map((m) => (
-              <tr key={m.id}>
-                <td>{when(m.at)}</td>
-                <td><span className={`gr-pill ${m.direction === "in" ? "is-in" : "is-out"}`}>{m.direction === "in" ? "⬇ Inward" : "⬆ Outward"}</span></td>
-                <td><span className="gr-pill is-kind-visitor">{ASSET_LABEL[m.asset_type || "machine"]}</span> <b>{m.device_name || [m.brand, m.serial].filter(Boolean).join(" · ") || (m.asset_type === "sim" ? m.sim_number : "")}</b>{m.has_device === false && <small className="gr-note">No device fitted</small>}{m.device_name && m.serial && <small className="gr-note">{m.serial}</small>}{m.notes && <small className="gr-note">{m.notes}</small>}</td>
-                <td>{m.vendor_device_id || "—"}</td><td>{m.vendor || "—"}</td>
-                <td>{m.connectivity === "sim" || m.asset_type === "sim" ? <>📶 SIM<small className="gr-note">{m.sim_number}</small></> : m.connectivity === "wifi" ? "🛜 Wi-Fi" : "—"}</td>
-                <td><b>{m.company || "—"}</b></td>
-                <td>{m.person || "—"}{m.person_phone && <small className="gr-note">{m.person_phone}</small>}</td>
-                <td>{m.staff || "—"}</td>
-                <td><div className="gr-marks">{(m.photos || []).length ? m.photos.map((p, n) => <Thumb key={n} src={p} onOpen={setPhoto} label={n ? "Serial label / DC" : "Machine"} />) : <Thumb src="" />}</div></td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </div>}
+      {tab === "machines" && <Sheet title="Assets inward / outward" note="machines, devices, SIMs, machine parts, others"
+        cols={[
+          ["Date", (m) => m.at, (m) => dateCell(m.at)],
+          ["Time", (m) => m.at, (m) => time(m.at)],
+          ["In / Out", (m) => m.direction, (m) => inOut(m.direction)],
+          ["Asset", (m) => ASSET_LABEL[m.asset_type || "machine"], (m) => <span className="gr-pill is-kind-visitor">{ASSET_LABEL[m.asset_type || "machine"]}</span>],
+          ["Brand", (m) => m.brand || ""],
+          ["Device fitted", (m) => (m.has_device == null ? "" : m.has_device ? "Yes" : "No")],
+          ["Device / name", (m) => m.device_name || m.vendor || "", (m) => <b>{m.device_name || m.vendor || ""}</b>],
+          ["Serial", (m) => m.serial || ""],
+          ["Vendor device ID", (m) => m.vendor_device_id || ""],
+          ["Connection", (m) => (m.connectivity === "sim" ? "SIM" : m.connectivity === "wifi" ? "Wi-Fi" : "")],
+          ["SIM number", (m) => m.sim_number || ""],
+          ["Company / location", (m) => m.company || "", (m) => <b>{m.company}</b>],
+          ["Brought / taken by", (m) => m.person || ""],
+          ["Mobile", (m) => m.person_phone || ""],
+          ["Handled by", (m) => m.staff || ""],
+          ["Notes", (m) => m.notes || "", null, { wrap: 1 }],
+          ["Photos", () => "", (m) => ((m.photos || []).length ? <div className="gr-marks">{m.photos.map((ph, n) => <Thumb key={n} src={ph} onOpen={setPhoto} label="Asset" />)}</div> : "")],
+        ]}
+        rows={machines} empty="No assets in these dates." />}
 
       {tab === "staff" && <div className="gr-card">
         <h3>Staff list <small>these names show on the tablet for attendance</small></h3>
