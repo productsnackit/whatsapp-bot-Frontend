@@ -1,0 +1,246 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import axios from "axios";
+
+/* Gate Register in the dashboard: what the gate tablet (/?gate) recorded.
+   Attendance (with hours), Visitors, Stock inward / outward, and the Staff list the tablet shows.
+   Server: gateRegister.js. Photos are kept 90 days. */
+
+const API = axios.create({ baseURL: "https://whatsapp-bot-backend-b3nb.onrender.com" });
+const istToday = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const dayLabel = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+const time = (at) => (at ? new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "—");
+const when = (at) => (at ? new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "—");
+const dayOf = (at) => new Date(new Date(at).getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+const hoursText = (ms) => { if (!ms) return "—"; const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
+const PRESETS = [["today", "Today"], ["7d", "Last 7 days"], ["month", "This month"], ["last", "Last month"]];
+
+function rangeFor(preset) {
+  const t = istToday();
+  if (preset === "today") return { from: t, to: t };
+  if (preset === "month") return { from: `${t.slice(0, 7)}-01`, to: t };
+  if (preset === "last") { const first = `${t.slice(0, 7)}-01`; const end = addDays(first, -1); return { from: `${end.slice(0, 7)}-01`, to: end }; }
+  return { from: addDays(t, -6), to: t };
+}
+
+function downloadCsv(name, rows) {
+  const csv = rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function Thumb({ src, onOpen, label }) {
+  if (!src) return <span className="gr-nophoto" title="Photo deleted after 90 days, or not taken">—</span>;
+  return <button type="button" className="gr-thumb" onClick={() => onOpen(src)} title={label}><img src={src} alt={label} loading="lazy" /></button>;
+}
+
+// One staff member's day: first IN, last OUT, hours (IN → OUT pairs).
+function daysOf(marks, today) {
+  const map = new Map();
+  for (const m of marks) {
+    const key = `${m.day}|${m.staff_id}`;
+    if (!map.has(key)) map.set(key, { day: m.day, staff_id: m.staff_id, name: m.name, marks: [] });
+    map.get(key).marks.push(m);
+  }
+  return [...map.values()].map((d) => {
+    let ms = 0;
+    let open = null;
+    for (const m of d.marks) {
+      if (m.kind === "in") open = open || new Date(m.at).getTime();
+      else if (open) { ms += new Date(m.at).getTime() - open; open = null; }
+    }
+    const inside = open && d.day === today;
+    if (inside) ms += Date.now() - open;
+    const ins = d.marks.filter((m) => m.kind === "in");
+    const outs = d.marks.filter((m) => m.kind === "out");
+    return { ...d, ms, inside, noOut: open && !inside, firstIn: ins[0]?.at, lastOut: outs[outs.length - 1]?.at };
+  }).sort((a, b) => b.day.localeCompare(a.day) || a.name.localeCompare(b.name));
+}
+
+export default function GateRegister({ token }) {
+  const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
+  const [tab, setTab] = useState("attendance");
+  const [preset, setPreset] = useState("7d");
+  const [range, setRange] = useState(() => rangeFor("7d"));
+  const [data, setData] = useState({ marks: [], staff: [], visitors: [], stock: [] });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [photo, setPhoto] = useState("");
+  const [find, setFind] = useState("");
+  const [stockDir, setStockDir] = useState("all");
+  const [newStaff, setNewStaff] = useState({ name: "", role: "", phone: "" });
+  const today = istToday();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const params = { from: range.from, to: range.to };
+      const [att, vis, stock] = await Promise.all([
+        API.get("/gate/attendance", { headers, params }),
+        API.get("/gate/visitors", { headers, params }),
+        API.get("/gate/stock", { headers, params }),
+      ]);
+      setData({ marks: att.data.marks, staff: att.data.staff, visitors: vis.data.visitors, stock: stock.data.entries });
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not load the gate register");
+    } finally {
+      setLoading(false);
+    }
+  }, [headers, range]);
+  useEffect(() => { load(); }, [load]);
+
+  const choose = (p) => { setPreset(p); if (p !== "custom") setRange(rangeFor(p)); };
+  const q = find.trim().toLowerCase();
+  const days = useMemo(() => daysOf(data.marks, today), [data.marks, today]);
+  const shownDays = days.filter((d) => !q || d.name.toLowerCase().includes(q));
+  const summary = useMemo(() => {
+    const map = new Map();
+    for (const d of days) {
+      const s = map.get(d.staff_id) || { name: d.name, days: 0, ms: 0, late: 0 };
+      s.days += 1; s.ms += d.ms;
+      map.set(d.staff_id, s);
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [days]);
+  const visitors = data.visitors.filter((v) => !q || `${v.name} ${v.phone} ${v.company || ""} ${v.meet || ""}`.toLowerCase().includes(q));
+  const stock = data.stock.filter((s) => (stockDir === "all" || s.direction === stockDir) && (!q || `${s.party} ${s.vehicle || ""} ${s.doc_no || ""} ${(s.items || []).map((i) => i.item).join(" ")}`.toLowerCase().includes(q)));
+  const inside = data.visitors.filter((v) => !v.out_at);
+  const presentNow = data.staff.filter((s) => s.active && s.last?.kind === "in").length;
+
+  const addStaff = async (e) => {
+    e.preventDefault();
+    if (!newStaff.name.trim()) return;
+    try { await API.post("/gate/staff", newStaff, { headers }); setNewStaff({ name: "", role: "", phone: "" }); load(); } catch (err) { setError(err.response?.data?.error || "Could not add"); }
+  };
+  const editStaff = async (s, changes) => {
+    try { await API.patch(`/gate/staff/${s.id}`, changes, { headers }); load(); } catch (err) { setError(err.response?.data?.error || "Could not save"); }
+  };
+  const exportCsv = () => {
+    const tag = `${range.from}_to_${range.to}`;
+    if (tab === "attendance") downloadCsv(`attendance_${tag}.csv`, [["Date", "Name", "First IN", "Last OUT", "Hours", "Marks"], ...shownDays.map((d) => [d.day, d.name, time(d.firstIn), d.inside ? "Inside" : d.noOut ? "No OUT" : time(d.lastOut), hoursText(d.ms), d.marks.map((m) => `${m.kind.toUpperCase()} ${time(m.at)}`).join(" · ")])]);
+    if (tab === "visitors") downloadCsv(`visitors_${tag}.csv`, [["Name", "Phone", "From", "Purpose", "To meet", "People", "Vehicle", "In", "Out"], ...visitors.map((v) => [v.name, v.phone, v.company, v.purpose, v.meet, v.people, v.vehicle, when(v.in_at), v.out_at ? when(v.out_at) : "Inside"])]);
+    if (tab === "stock") downloadCsv(`stock_${tag}.csv`, [["Date & time", "In/Out", "Party", "Vehicle", "Driver", "Invoice / DC", "Items", "Handled by", "Notes"], ...stock.map((s) => [when(s.at), s.direction === "in" ? "Inward" : "Outward", s.party, s.vehicle, s.driver, s.doc_no, (s.items || []).map((i) => `${i.item} ${i.qty} ${i.unit}`).join("; "), s.staff, s.notes])]);
+  };
+
+  return (
+    <div className="gr-page">
+      <div className="gr-top">
+        <div className="gr-stats">
+          <div><b>{presentNow}</b><span>staff inside now</span></div>
+          <div><b>{inside.length}</b><span>visitors inside</span></div>
+          <div><b>{data.stock.filter((s) => s.direction === "in").length}</b><span>stock inward</span></div>
+          <div><b>{data.stock.filter((s) => s.direction === "out").length}</b><span>stock outward</span></div>
+        </div>
+        <a className="gr-tablet-link" href="/?gate" target="_blank" rel="noreferrer">📱 Open the tablet app</a>
+      </div>
+
+      <div className="gr-controls">
+        <div className="gr-tabs">
+          {[["attendance", "🕘 Attendance"], ["visitors", "🪪 Visitors"], ["stock", "📦 Stock In / Out"], ["staff", "👥 Staff"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{l}</button>)}
+        </div>
+        {tab !== "staff" && <div className="gr-range">
+          <select value={preset} onChange={(e) => choose(e.target.value)}>{PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}<option value="custom">Custom</option></select>
+          {preset === "custom" && <><input type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} /><span>to</span><input type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} /></>}
+          <input className="gr-find" placeholder="Search" value={find} onChange={(e) => setFind(e.target.value)} />
+          {tab === "stock" && <select value={stockDir} onChange={(e) => setStockDir(e.target.value)}><option value="all">In & out</option><option value="in">Inward</option><option value="out">Outward</option></select>}
+          <button type="button" onClick={exportCsv}>⬇ Excel (CSV)</button>
+          <button type="button" onClick={load} disabled={loading}>{loading ? "…" : "⟳"}</button>
+        </div>}
+      </div>
+      {error && <div className="gr-error">{error}</div>}
+
+      {tab === "attendance" && <>
+        {summary.length > 0 && <div className="gr-card">
+          <h3>Summary · {dayLabel(range.from)} – {dayLabel(range.to)}</h3>
+          <div className="gr-table-wrap"><table className="gr-table">
+            <thead><tr><th>Name</th><th className="is-num">Days present</th><th className="is-num">Total hours</th><th className="is-num">Average a day</th></tr></thead>
+            <tbody>{summary.map((s) => <tr key={s.name}><td><b>{s.name}</b></td><td className="is-num">{s.days}</td><td className="is-num">{hoursText(s.ms)}</td><td className="is-num">{hoursText(s.days ? s.ms / s.days : 0)}</td></tr>)}</tbody>
+          </table></div>
+        </div>}
+        <div className="gr-card">
+          <h3>Day by day</h3>
+          {!shownDays.length ? <p className="gr-empty">No attendance in these dates. Staff mark IN / OUT on the gate tablet.</p> : (
+            <div className="gr-table-wrap"><table className="gr-table">
+              <thead><tr><th>Date</th><th>Name</th><th>First IN</th><th>Last OUT</th><th className="is-num">Hours</th><th>Marks (selfies)</th></tr></thead>
+              <tbody>{shownDays.map((d) => (
+                <tr key={`${d.day}|${d.staff_id}`}>
+                  <td>{dayLabel(d.day)}</td><td><b>{d.name}</b></td><td>{time(d.firstIn)}</td>
+                  <td>{d.inside ? <span className="gr-pill is-in">Inside</span> : d.noOut ? <span className="gr-pill is-warn">No OUT</span> : time(d.lastOut)}</td>
+                  <td className="is-num"><b>{hoursText(d.ms)}</b></td>
+                  <td><div className="gr-marks">{d.marks.map((m) => <span key={m.id} className={`gr-mark is-${m.kind}`}><Thumb src={m.photo} onOpen={setPhoto} label={`${m.name} ${m.kind}`} />{m.kind.toUpperCase()} {time(m.at)}</span>)}</div></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </div>
+      </>}
+
+      {tab === "visitors" && <div className="gr-card">
+        <h3>Visitors {inside.length > 0 && <span className="gr-pill is-in">{inside.length} inside now</span>}</h3>
+        {!visitors.length ? <p className="gr-empty">No visitors in these dates.</p> : (
+          <div className="gr-table-wrap"><table className="gr-table">
+            <thead><tr><th>Photo</th><th>Name</th><th>Phone</th><th>From</th><th>Purpose</th><th>To meet</th><th className="is-num">People</th><th>Vehicle</th><th>In</th><th>Out</th></tr></thead>
+            <tbody>{visitors.map((v) => (
+              <tr key={v.id}>
+                <td><Thumb src={v.photo} onOpen={setPhoto} label={v.name} /></td><td><b>{v.name}</b></td><td>{v.phone}</td><td>{v.company || "—"}</td><td>{v.purpose || "—"}</td><td>{v.meet || "—"}</td>
+                <td className="is-num">{v.people}</td><td>{v.vehicle || "—"}</td><td>{when(v.in_at)}</td>
+                <td>{v.out_at ? when(v.out_at) : <span className="gr-pill is-in">Inside</span>}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </div>}
+
+      {tab === "stock" && <div className="gr-card">
+        <h3>Stock inward / outward <small>a register only · Live Stock is not changed</small></h3>
+        {!stock.length ? <p className="gr-empty">No stock entries in these dates.</p> : (
+          <div className="gr-table-wrap"><table className="gr-table">
+            <thead><tr><th>Date & time</th><th></th><th>Party</th><th>Items</th><th>Vehicle · driver</th><th>Invoice / DC</th><th>Handled by</th><th>Photos</th></tr></thead>
+            <tbody>{stock.map((s) => (
+              <tr key={s.id}>
+                <td>{when(s.at)}</td>
+                <td><span className={`gr-pill ${s.direction === "in" ? "is-in" : "is-out"}`}>{s.direction === "in" ? "⬇ Inward" : "⬆ Outward"}</span></td>
+                <td><b>{s.party}</b>{s.notes && <small className="gr-note">{s.notes}</small>}</td>
+                <td><ul className="gr-items">{(s.items || []).map((i, n) => <li key={n}>{i.item} <b>{i.qty} {i.unit}</b></li>)}</ul></td>
+                <td>{[s.vehicle, s.driver].filter(Boolean).join(" · ") || "—"}</td><td>{s.doc_no || "—"}</td><td>{s.staff || "—"}</td>
+                <td><div className="gr-marks">{(s.photos || []).length ? s.photos.map((p, n) => <Thumb key={n} src={p} onOpen={setPhoto} label={n ? "Invoice / DC" : "Goods"} />) : <Thumb src="" />}</div></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </div>}
+
+      {tab === "staff" && <div className="gr-card">
+        <h3>Staff list <small>these names show on the tablet for attendance</small></h3>
+        <form className="gr-add" onSubmit={addStaff}>
+          <input placeholder="Name *" value={newStaff.name} onChange={(e) => setNewStaff((s) => ({ ...s, name: e.target.value }))} />
+          <input placeholder="Role / department" value={newStaff.role} onChange={(e) => setNewStaff((s) => ({ ...s, role: e.target.value }))} />
+          <input placeholder="Phone" inputMode="numeric" value={newStaff.phone} onChange={(e) => setNewStaff((s) => ({ ...s, phone: e.target.value }))} />
+          <button type="submit" disabled={!newStaff.name.trim()}>+ Add staff</button>
+        </form>
+        {!data.staff.length ? <p className="gr-empty">No staff yet. Add the people who should mark attendance on the tablet.</p> : (
+          <div className="gr-table-wrap"><table className="gr-table">
+            <thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Today</th><th></th></tr></thead>
+            <tbody>{data.staff.map((s) => (
+              <tr key={s.id} className={s.active ? "" : "is-off"}>
+                <td><b>{s.name}</b></td><td>{s.role || "—"}</td><td>{s.phone || "—"}</td>
+                <td>{s.last?.kind === "in" ? <span className="gr-pill is-in">IN since {time(s.last.at)}</span> : s.last?.kind === "out" ? <span className="gr-pill is-out">OUT at {time(s.last.at)}</span> : "—"}</td>
+                <td className="gr-actions">
+                  <button type="button" onClick={() => { const name = window.prompt("Name", s.name); if (name === null) return; const role = window.prompt("Role / department", s.role || ""); if (role === null) return; const phone = window.prompt("Phone", s.phone || ""); if (phone === null) return; editStaff(s, { name, role, phone }); }}>Edit</button>
+                  <button type="button" onClick={() => editStaff(s, { active: !s.active })}>{s.active ? "Remove from tablet" : "Show on tablet"}</button>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </div>}
+
+      {photo && <div className="gr-photo" onClick={() => setPhoto("")}><img src={photo} alt="" /><span>Tap anywhere to close</span></div>}
+    </div>
+  );
+}

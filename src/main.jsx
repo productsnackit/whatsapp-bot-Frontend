@@ -12,6 +12,8 @@ const buyToken = new URLSearchParams(window.location.search).get('buy')
 const shopPortal = new URLSearchParams(window.location.search).has('shop')
 // The Nutanix dashboard on its own link (/?nutanix or /nutanix): NutanixApp.jsx.
 const nutanixPage = new URLSearchParams(window.location.search).has('nutanix') || /^\/nutanix\/?$/i.test(window.location.pathname)
+// The gate tablet (/?gate or /gate): attendance, visitors, stock in & out: GateApp.jsx.
+const gatePage = new URLSearchParams(window.location.search).has('gate') || /^\/gate\/?$/i.test(window.location.pathname)
 
 // iPhone Safari only shows :active (pressed) styles once the page listens for touches.
 document.addEventListener('touchstart', () => {}, { passive: true })
@@ -26,7 +28,10 @@ if ('serviceWorker' in navigator) {
 startAutoUpdate()
 
 const root = createRoot(document.getElementById('root'))
-if (nutanixPage) {
+if (gatePage) {
+  document.title = 'Snackit · Gate Register'
+  import('./GateApp.jsx').then(({ default: GateApp }) => root.render(<StrictMode><GateApp /></StrictMode>))
+} else if (nutanixPage) {
   document.title = 'Snackit Vending Machines · Nutanix'
   import('./NutanixApp.jsx').then(({ default: NutanixApp }) => root.render(<StrictMode><NutanixApp /></StrictMode>))
 } else if (buyToken) {

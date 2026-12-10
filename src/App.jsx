@@ -46,6 +46,7 @@ const PAGE_LOADERS = {
   ClosingStock: () => import("./ClosingStock.jsx"),
   SalesData: () => import("./SalesData.jsx"),
   NutanixDashboard: () => import("./NutanixDashboard.jsx"),
+  GateRegister: () => import("./GateRegister.jsx"),
   InvoicesPage: () => import("./InvoicesPage.jsx"),
   OfficeLeads: () => import("./OfficeLeads.jsx"),
 };
@@ -65,6 +66,7 @@ const ProductList = lazy(PAGE_LOADERS.ProductList);
 const ClosingStock = lazy(PAGE_LOADERS.ClosingStock);
 const SalesData = lazy(PAGE_LOADERS.SalesData);
 const NutanixDashboard = lazy(PAGE_LOADERS.NutanixDashboard);
+const GateRegister = lazy(PAGE_LOADERS.GateRegister);
 const InvoicesPage = lazy(PAGE_LOADERS.InvoicesPage);
 const OfficeLeads = lazy(PAGE_LOADERS.OfficeLeads);
 
@@ -265,6 +267,7 @@ export default function App() {
     if (name === "supply-analytics") return can("supply") || can("analytics");
     if (name === "sale-data") return can("sales_data");
     if (name === "nutanix") return can("nutanix");
+    if (name === "gate") return can("gate");
     if (name === "invoices") return can("invoices");
     if (name === "office-leads") return can("office_leads");
     if (name === "location-teams") return can("audit") || can("findings") || can("refills");
@@ -311,6 +314,7 @@ export default function App() {
     ["product-list", "🏷️", "Product List", "Products & prices"],
     ["sale-data", "📈", "Sale Data", "Sales by location"],
     ["nutanix", "🏢", "Nutanix", "Nutanix machines & sales"],
+    ["gate", "🛂", "Gate Register", "Attendance, visitors, stock in & out"],
     ["invoices", "🧾", "Invoices", "Make TRIPNINE invoices"],
     ["office-leads", "📩", "Office Leads", "Enquiries from the office WhatsApp"],
     ["supply", "🍎", "Fruits Supply", "Orders & DCs"],
@@ -2122,6 +2126,13 @@ export default function App() {
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
             <span>Nutanix</span>
           </button>}
+          {can("gate") && <button
+            className={`nav-item ${view === "gate" ? "active" : ""}`}
+            onClick={() => setView("gate")}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 7h6M9 11h6M9 15h3" /></svg>
+            <span>Gate Register</span>
+          </button>}
           {can("office_leads") && <button
             className={`nav-item ${view === "office-leads" ? "active" : ""}`}
             onClick={() => setView("office-leads")}
@@ -2242,6 +2253,7 @@ export default function App() {
               {view === "supply-analytics" && "Supply Analytics"}
               {view === "sale-data" && "Sale Data"}
               {view === "nutanix" && "Nutanix"}
+              {view === "gate" && "Gate Register"}
               {view === "invoices" && "Invoices"}
               {view === "office-leads" && "Office Leads"}
               {view === "internal-chat" && "Internal Chat"}
@@ -2276,6 +2288,7 @@ export default function App() {
               {view === "invoices" && "TRIPNINE invoices · booking Excel → invoice PDF"}
               {view === "office-leads" && "Enquiries from the office WhatsApp number: product listing, machine rental and sale, direct supply"}
               {view === "nutanix" && "Nutanix's machines only · from the Wendor reports uploaded here"}
+              {view === "gate" && "From the gate tablet · attendance, visitors, stock inward & outward · photos kept 90 days"}
               {view === "sale-data" && "What the machines sold · per location, against the period before · from the Wendor reports"}
               {view === "internal-chat" && `${departmentChats.length} active ${selectedDepartment} conversations`}
               {view === "employees" && `${internalUsers.length} people with their own login`}
@@ -3240,6 +3253,7 @@ export default function App() {
         {keepPage("analytics") && <div className="kept-page" hidden={view !== "analytics"}><AnalyticsWorkspace token={token} /></div>}
         {view === "sale-data" && can("sales_data") && <SalesData token={token} />}
         {view === "nutanix" && can("nutanix") && <NutanixDashboard token={token} />}
+        {view === "gate" && can("gate") && <GateRegister token={token} />}
         {view === "invoices" && can("invoices") && <InvoicesPage token={token} />}
         {view === "office-leads" && can("office_leads") && <OfficeLeads token={token} />}
         {keepPage("supply-analytics") && (can("supply") || can("analytics")) && <div className="kept-page" hidden={view !== "supply-analytics"}><SupplyAnalytics token={token} version={supplyVersion} /></div>}
