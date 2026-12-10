@@ -100,6 +100,12 @@ export default function GateRegister({ token }) {
   }, [headers, range]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { API.get("/gate/tablet-key", { headers }).then(({ data }) => setTabletKey(data.key)).catch(() => {}); }, [headers]);
+  const [kioskPin, setKioskPin] = useState(false);
+  useEffect(() => { API.get("/gate/kiosk", { headers }).then(({ data }) => setKioskPin(data.pin)).catch(() => {}); }, [headers]);
+  const unlockKiosk = async () => {
+    if (!window.confirm("Remove the kiosk PIN? The tablet leaves kiosk mode within a minute, and a new PIN is made the next time kiosk mode is turned on.")) return;
+    try { await API.delete("/gate/kiosk/pin", { headers }); setKioskPin(false); } catch (err) { setError(err.response?.data?.error || "Could not remove the PIN"); }
+  };
   const tabletLink = tabletKey ? `${window.location.origin}/?gate=${tabletKey}` : "";
   const copyLink = async () => {
     try { await navigator.clipboard.writeText(tabletLink); } catch { window.prompt("Copy this link", tabletLink); }
@@ -164,6 +170,7 @@ export default function GateRegister({ token }) {
           <a href={tabletLink} target="_blank" rel="noreferrer">Open</a>
           <button type="button" onClick={newLink}>Make a new link</button>
         </div>
+        <div className="gr-kiosk">🖥️ Kiosk mode PIN: {kioskPin ? <><b>set</b> · forgot it? <button type="button" onClick={unlockKiosk}>Remove PIN &amp; unlock the tablet</button></> : <span>not set (made on the tablet when kiosk mode is first turned on)</span>}</div>
       </div>}
 
       <div className="gr-controls">

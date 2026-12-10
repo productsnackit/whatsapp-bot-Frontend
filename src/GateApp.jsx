@@ -128,7 +128,70 @@ function useScreenAwake() {
   return awake;
 }
 
-function Header({ onHome, title, awake }) {
+/* ---------- Kiosk mode: full screen, nothing else on screen, PIN to leave ---------- */
+const KIOSK = "gateKiosk";
+const fullEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+const canFull = () => Boolean(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+const goFull = () => {
+  const el = document.documentElement;
+  try { const p = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el, { navigationUI: "hide" }); p?.catch?.(() => {}); } catch { /* not allowed here */ }
+};
+const leaveFull = () => { try { if (fullEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {}); } catch { /* already out */ } };
+
+function useKioskGuards(on) {
+  const [lostFull, setLostFull] = useState(false);
+  useEffect(() => {
+    document.body.classList.toggle("gt-kiosk-on", on);
+    if (!on) { setLostFull(false); return undefined; }
+    const onFull = () => setLostFull(canFull() && !fullEl());
+    const noMenu = (e) => e.preventDefault();
+    const stay = () => window.history.pushState(null, "", window.location.href);
+    const noLeave = (e) => { e.preventDefault(); e.returnValue = ""; };
+    const noKeys = (e) => { if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && ["r", "w", "t", "n", "l"].includes(e.key.toLowerCase()))) e.preventDefault(); };
+    stay();
+    onFull();
+    document.addEventListener("fullscreenchange", onFull);
+    document.addEventListener("webkitfullscreenchange", onFull);
+    document.addEventListener("contextmenu", noMenu);
+    window.addEventListener("popstate", stay);
+    window.addEventListener("beforeunload", noLeave);
+    window.addEventListener("keydown", noKeys);
+    return () => {
+      document.body.classList.remove("gt-kiosk-on");
+      document.removeEventListener("fullscreenchange", onFull);
+      document.removeEventListener("webkitfullscreenchange", onFull);
+      document.removeEventListener("contextmenu", noMenu);
+      window.removeEventListener("popstate", stay);
+      window.removeEventListener("beforeunload", noLeave);
+      window.removeEventListener("keydown", noKeys);
+    };
+  }, [on]);
+  return lostFull;
+}
+
+// A number pad for the kiosk PIN.
+function PinPad({ title, line, onDone, onCancel, busy, error }) {
+  const [pin, setPin] = useState("");
+  const press = (k) => setPin((p) => (k === "⌫" ? p.slice(0, -1) : p.length < 6 ? p + k : p));
+  useEffect(() => { if (error) setPin(""); }, [error]);
+  return (
+    <div className="gt-pin-wrap">
+      <div className="gt-pin">
+        <h3>{title}</h3>
+        {line && <p>{line}</p>}
+        <div className="gt-pin-dots">{Array.from({ length: Math.max(4, pin.length) }, (_, i) => <span key={i} className={i < pin.length ? "is-on" : ""} />)}</div>
+        {error && <div className="gt-error">{error}</div>}
+        <div className="gt-pin-keys">
+          {["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0"].map((k) => <button key={k} type="button" onClick={() => press(k)}>{k}</button>)}
+          <button type="button" className="is-ok" disabled={pin.length < 4 || busy} onClick={() => onDone(pin)}>{busy ? "…" : "OK"}</button>
+        </div>
+        <button type="button" className="gt-pin-cancel" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function Header({ onHome, title, awake, kiosk, onKiosk, onUnlock }) {
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
   return (
@@ -142,9 +205,10 @@ function Header({ onHome, title, awake }) {
         <span>{now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span>
       </div>
       <div className="gt-bar-user">
-        {awake === true && <span className="gt-awake" title="This screen will not go to sleep while the gate app is open">☀️ Screen stays on</span>}
-        {awake === false && <span className="gt-awake is-off" title="This browser can't keep the screen on. Open the app in Chrome, or set the tablet's screen timeout to Never.">🌙 Screen may sleep</span>}
-        <span>🔒 Gate tablet</span>
+        {kiosk ? <button type="button" className="gt-kiosk-exit" onClick={onUnlock} aria-label="Leave kiosk mode">🔒</button> : <button type="button" className="gt-kiosk-btn" onClick={onKiosk}>🖥️ Kiosk mode</button>}
+        {!kiosk && awake === true && <span className="gt-awake" title="This screen will not go to sleep while the gate app is open">☀️ Screen stays on</span>}
+        {!kiosk && awake === false && <span className="gt-awake is-off" title="This browser can't keep the screen on. Open the app in Chrome, or set the tablet's screen timeout to Never.">🌙 Screen may sleep</span>}
+        {!kiosk && <span>🔒 Gate tablet</span>}
       </div>
     </header>
   );
@@ -386,6 +450,35 @@ function Stock({ api, today, onDone, onBack }) {
 function Tablet({ tabletKey, onBadKey }) {
   const api = useRef(axios.create({ baseURL: API.defaults.baseURL, timeout: 60000, headers: { "X-Gate-Key": tabletKey } })).current;
   const awake = useScreenAwake();
+  const [kiosk, setKiosk] = useState(() => localStorage.getItem(KIOSK) === "1");
+  const [pinStep, setPinStep] = useState(null); // "new" | "again" | "unlock"
+  const [firstPin, setFirstPin] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState("");
+  const lostFull = useKioskGuards(kiosk);
+  const kioskOn = (on) => { setKiosk(on); localStorage.setItem(KIOSK, on ? "1" : "0"); if (on) goFull(); else leaveFull(); };
+  const closePin = () => { setPinStep(null); setFirstPin(""); setPinError(""); };
+  const startKiosk = () => {
+    if (today?.kiosk_pin) { kioskOn(true); return; }
+    setPinError("");
+    setPinStep("new");
+  };
+  const pinEntered = async (pin) => {
+    setPinError("");
+    if (pinStep === "new") { setFirstPin(pin); setPinStep("again"); return; }
+    if (pinStep === "again") {
+      if (pin !== firstPin) { setPinError("The two PINs are not the same. Make the PIN again."); setFirstPin(""); setPinStep("new"); return; }
+      goFull(); // straight from the tap, so the browser allows full screen
+      setPinBusy(true);
+      try { await api.post("/gate/kiosk/pin", { pin }); setToday((t) => ({ ...t, kiosk_pin: true })); closePin(); kioskOn(true); } catch (err) { leaveFull(); setPinError(err.response?.data?.error || "Could not save the PIN. Check the internet."); } finally { setPinBusy(false); }
+      return;
+    }
+    setPinBusy(true);
+    try {
+      const { data } = await api.post("/gate/kiosk/check", { pin });
+      if (data.ok) { closePin(); kioskOn(false); } else setPinError("Wrong PIN.");
+    } catch (err) { setPinError(err.response?.data?.error || "Could not check the PIN. Check the internet."); } finally { setPinBusy(false); }
+  };
   const [screen, setScreen] = useState("home");
   const [today, setToday] = useState(null);
   const [done, setDone] = useState(null);
@@ -402,6 +495,8 @@ function Tablet({ tabletKey, onBadKey }) {
     }
   }, [api, onBadKey]);
   useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 60000); return () => clearInterval(t); }, [load]);
+  // The PIN was removed from the dashboard: the tablet leaves kiosk mode.
+  useEffect(() => { if (kiosk && today && !today.kiosk_pin) kioskOn(false); }, [kiosk, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // Back home a few seconds after a saved entry.
   useEffect(() => { if (!done) return undefined; const t = setTimeout(() => { setDone(null); setScreen("home"); }, 5000); return () => clearTimeout(t); }, [done]);
   const finish = (info) => { setDone(info); load(); };
@@ -409,7 +504,12 @@ function Tablet({ tabletKey, onBadKey }) {
 
   return (
     <div className="gt-shell">
-      <Header onHome={home} awake={awake} />
+      <Header onHome={home} awake={awake} kiosk={kiosk} onKiosk={startKiosk} onUnlock={() => { setPinError(""); setPinStep("unlock"); }} />
+      {kiosk && lostFull && !pinStep && <button type="button" className="gt-refull" onClick={goFull}><span>🔒</span><b>Kiosk mode</b><small>Tap anywhere to continue</small></button>}
+      {pinStep && <PinPad
+        title={pinStep === "unlock" ? "Leave kiosk mode" : pinStep === "new" ? "Make a kiosk PIN" : "Enter the PIN again"}
+        line={pinStep === "unlock" ? "Enter the kiosk PIN." : pinStep === "new" ? "4 to 6 digits. Only this PIN takes the tablet out of kiosk mode. Keep it with the manager." : "To be sure it is right."}
+        busy={pinBusy} error={pinError} onDone={pinEntered} onCancel={closePin} key={pinStep} />}
       <main className="gt-main">
         {error && <div className="gt-error is-top">{error}</div>}
         {done ? (

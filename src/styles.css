@@ -6853,3 +6853,26 @@ select.gt-input option { background: #141416; color: #f6f1e3; }
 .gt-bar-user { display: flex; align-items: center; gap: 14px; }
 .gt-awake { font-size: 12px; color: #6be38a; border: 1px solid rgba(52, 199, 89, 0.35); border-radius: 999px; padding: 4px 10px; }
 .gt-awake.is-off { color: #ffb648; border-color: rgba(255, 149, 0, 0.4); }
+/* Gate tablet kiosk mode */
+body.gt-kiosk-on { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; touch-action: manipulation; }
+body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-user-select: text; }
+.gt-kiosk-btn { border: 1px solid var(--line); background: #141416; color: var(--gold); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.gt-kiosk-exit { border: none; background: transparent; color: var(--muted); font-size: 18px; opacity: 0.45; cursor: pointer; padding: 6px 10px; }
+.gt-refull { position: fixed; inset: 0; z-index: 60; border: none; background: rgba(10, 10, 11, 0.96); color: var(--ivory); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font: inherit; cursor: pointer; }
+.gt-refull span { font-size: 54px; }
+.gt-refull b { font-size: 28px; color: var(--gold); letter-spacing: 0.04em; }
+.gt-refull small { font-size: 16px; color: var(--soft); }
+.gt-pin-wrap { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, 0.82); display: grid; place-items: center; padding: 20px; }
+.gt-pin { width: 100%; max-width: 360px; background: #141416; border: 1px solid var(--line); border-radius: 20px; padding: 24px; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+.gt-pin h3 { margin: 0; font-size: 22px; color: var(--gold); }
+.gt-pin p { margin: 0; color: var(--soft); font-size: 14px; line-height: 1.45; }
+.gt-pin-dots { display: flex; justify-content: center; gap: 12px; margin: 6px 0; }
+.gt-pin-dots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--gold); }
+.gt-pin-dots span.is-on { background: var(--gold); }
+.gt-pin-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.gt-pin-keys button { border: 1px solid var(--line); background: #0e0e10; color: var(--ivory); border-radius: 14px; padding: 16px 0; font: inherit; font-size: 24px; font-weight: 700; cursor: pointer; }
+.gt-pin-keys button.is-ok { background: var(--grad); color: #0a0a0b; border-color: transparent; font-size: 18px; }
+.gt-pin-keys button:disabled { opacity: 0.4; }
+.gt-pin-cancel { border: none; background: transparent; color: var(--muted); font: inherit; font-size: 15px; cursor: pointer; padding: 8px; }
+.gr-kiosk { flex-basis: 100%; font-size: 13px; color: var(--text-muted); }
+.gr-kiosk button { border: 1px solid var(--border); background: var(--surface); color: #b91c1c; border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; margin-left: 4px; }
