@@ -6876,3 +6876,70 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 .gt-pin-cancel { border: none; background: transparent; color: var(--muted); font: inherit; font-size: 15px; cursor: pointer; padding: 8px; }
 .gr-kiosk { flex-basis: 100%; font-size: 13px; color: var(--text-muted); }
 .gr-kiosk button { border: 1px solid var(--border); background: var(--surface); color: #b91c1c; border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; margin-left: 4px; }
+
+/* ===== Gate tablet: swipe home (5 boxes on 2 pages), premium motion ===== */
+.gt-home-wrap { position: relative; }
+.gt-pages { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.gt-pages::-webkit-scrollbar { display: none; }
+.gt-pages > .gt-home { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; box-sizing: border-box; padding: 6px 4px; min-height: calc(100vh - 230px); margin: 0; }
+.gt-pages > .gt-home.is-two { grid-template-columns: repeat(2, minmax(0, 420px)); justify-content: center; max-width: none; }
+.gt-tile { animation: gt-tile-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, border-color 0.25s; }
+.gt-tile:active { transform: scale(0.97); }
+@keyframes gt-tile-in { from { opacity: 0; transform: translateY(18px) scale(0.98); } to { opacity: 1; transform: none; } }
+.gt-page-arrow { position: absolute; top: 50%; transform: translateY(-60%); width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--line); background: rgba(20, 20, 22, 0.85); color: var(--gold); font-size: 30px; line-height: 1; cursor: pointer; z-index: 2; backdrop-filter: blur(6px); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); transition: opacity 0.3s, transform 0.3s; }
+.gt-page-arrow.is-left { left: -10px; }
+.gt-page-arrow.is-right { right: -10px; animation: gt-nudge 2.4s ease-in-out infinite; }
+.gt-page-arrow.is-hidden { opacity: 0; pointer-events: none; }
+@keyframes gt-nudge { 0%, 70%, 100% { transform: translate(0, -60%); } 80% { transform: translate(6px, -60%); } 90% { transform: translate(0, -60%); } }
+.gt-dots { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 18px; }
+.gt-dots button { width: 10px; height: 10px; border-radius: 999px; border: none; background: rgba(242, 201, 76, 0.25); cursor: pointer; padding: 0; transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.35s; }
+.gt-dots button.is-on { width: 34px; background: var(--grad); box-shadow: 0 0 12px rgba(242, 201, 76, 0.5); }
+.gt-dots span { margin-left: 8px; color: var(--muted); font-size: 13px; letter-spacing: 0.04em; }
+.gt-rise { animation: gt-rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes gt-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* Name picker (3 letters) */
+.gt-picker { display: flex; flex-direction: column; gap: 8px; }
+.gt-picker-hint { color: var(--muted); font-size: 13px; }
+.gt-picker-list { display: flex; flex-direction: column; gap: 6px; background: #0e0e10; border: 1px solid var(--line); border-radius: 14px; padding: 6px; animation: gt-rise 0.25s ease both; }
+.gt-picker-list button { display: flex; align-items: center; gap: 12px; border: none; background: transparent; color: var(--ivory); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 17px; cursor: pointer; text-align: left; }
+.gt-picker-list button:hover, .gt-picker-list button:active { background: rgba(242, 201, 76, 0.1); }
+.gt-picker-list small, .gt-picked small { color: var(--muted); font-size: 13px; margin-left: auto; }
+.gt-picker-none { margin: 8px 10px; color: var(--muted); font-size: 14px; }
+.gt-picked { display: flex; align-items: center; gap: 12px; border: 1px solid rgba(242, 201, 76, 0.55); background: rgba(242, 201, 76, 0.08); border-radius: 14px; padding: 12px 14px; animation: gt-rise 0.25s ease both; }
+.gt-picked > div { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.gt-picked b { font-size: 18px; }
+.gt-picked small { margin-left: 0; }
+.gt-picked button { border: 1px solid var(--line); background: #141416; color: var(--soft); width: 38px; height: 38px; border-radius: 50%; cursor: pointer; font-size: 15px; }
+
+/* Attendance: Helper / Security cards, then employees */
+.gt-att { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.gt-crew { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.gt-crew-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 14px; border-radius: 20px; border: 1px solid var(--line); background: linear-gradient(160deg, #1b1b1e, #111113); color: var(--ivory); font: inherit; cursor: pointer; transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s; }
+.gt-crew-card:hover { border-color: rgba(242, 201, 76, 0.6); box-shadow: 0 10px 30px rgba(242, 201, 76, 0.12); }
+.gt-crew-card:active { transform: scale(0.97); }
+.gt-crew-card span { font-size: 42px; }
+.gt-crew-card b { font-size: 22px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.gt-crew-card small { color: var(--muted); font-size: 13px; }
+.gt-crew-chip { align-self: flex-start; background: var(--grad); color: #0a0a0b; font-weight: 800; border-radius: 999px; padding: 8px 16px; font-size: 16px; }
+.gt-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+.gt-or::before, .gt-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+/* Segmented choices (visitor type, regular / expired, SIM / Wi-Fi, vendor) */
+.gt-seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.gt-seg.is-two { grid-template-columns: 1fr 1fr; }
+.gt-seg button { border: 1px solid var(--line); background: #0e0e10; color: var(--ivory); border-radius: 12px; padding: 14px 10px; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; transition: background 0.2s, color 0.2s, transform 0.15s; }
+.gt-seg button:active { transform: scale(0.97); }
+.gt-seg button.is-on { background: var(--grad); color: #0a0a0b; border-color: transparent; font-weight: 800; box-shadow: 0 6px 18px rgba(242, 201, 76, 0.25); }
+.gt-seg button.is-on.is-warn { background: linear-gradient(135deg, #ffb648, #ff7a1a); }
+.gt-inline { display: flex; gap: 8px; }
+.gt-inline .gt-btn { white-space: nowrap; }
+.gt-link-btn { align-self: flex-start; border: none; background: transparent; color: var(--gold); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 2px 0; }
+.gt-hint.is-tight { margin-top: -8px; }
+.gt-nophoto { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 20px; border: 1px dashed var(--line); border-radius: 18px; color: var(--soft); }
+.gt-nophoto span { font-size: 44px; }
+.gt-nophoto b { font-size: 18px; color: var(--ivory); }
+@media (max-width: 900px) {
+  .gt-pages > .gt-home, .gt-pages > .gt-home.is-two { grid-template-columns: 1fr; min-height: 0; }
+  .gt-page-arrow { display: none; }
+}

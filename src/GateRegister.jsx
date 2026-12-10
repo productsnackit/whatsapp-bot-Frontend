@@ -42,8 +42,10 @@ function Thumb({ src, onOpen, label }) {
 function daysOf(marks, today) {
   const map = new Map();
   for (const m of marks) {
-    const key = `${m.day}|${m.staff_id}`;
-    if (!map.has(key)) map.set(key, { day: m.day, staff_id: m.staff_id, name: m.name, marks: [] });
+    // Employees by their id; helpers and security by their name.
+    const who = m.staff_id ? `s${m.staff_id}` : `${m.role}:${m.name.trim().toLowerCase()}`;
+    const key = `${m.day}|${who}`;
+    if (!map.has(key)) map.set(key, { key, who, day: m.day, staff_id: m.staff_id, role: m.role, name: m.role ? `${m.name} (${ROLE_LABEL[m.role] || m.role})` : m.name, marks: [] });
     map.get(key).marks.push(m);
   }
   return [...map.values()].map((d) => {
@@ -61,7 +63,9 @@ function daysOf(marks, today) {
   }).sort((a, b) => b.day.localeCompare(a.day) || a.name.localeCompare(b.name));
 }
 
-const KIND_LABEL = { visitor: "Visitor", vendor: "Vendor", delivery: "Delivery person" };
+const KIND_LABEL = { visitor: "Visitor", vendor: "Vendor", samples: "Samples", delivery: "Delivery person" };
+const ROLE_LABEL = { helper: "Helper", security: "Security" };
+const SUB_LABEL = { regular: "Regular stock", expired: "Expired" };
 const money = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 export default function GateRegister({ token }) {
@@ -69,7 +73,7 @@ export default function GateRegister({ token }) {
   const [tab, setTab] = useState("attendance");
   const [preset, setPreset] = useState("7d");
   const [range, setRange] = useState(() => rangeFor("7d"));
-  const [data, setData] = useState({ marks: [], staff: [], visitors: [], stock: [] });
+  const [data, setData] = useState({ marks: [], staff: [], visitors: [], stock: [], machines: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [photo, setPhoto] = useState("");
@@ -86,12 +90,13 @@ export default function GateRegister({ token }) {
     setError("");
     try {
       const params = { from: range.from, to: range.to };
-      const [att, vis, stock] = await Promise.all([
+      const [att, vis, stock, machines] = await Promise.all([
         API.get("/gate/attendance", { headers, params }),
         API.get("/gate/visitors", { headers, params }),
         API.get("/gate/stock", { headers, params }),
+        API.get("/gate/machines", { headers, params }).catch(() => ({ data: { entries: [] } })),
       ]);
-      setData({ marks: att.data.marks, staff: att.data.staff, visitors: vis.data.visitors, stock: stock.data.entries });
+      setData({ marks: att.data.marks, staff: att.data.staff, visitors: vis.data.visitors, stock: stock.data.entries, machines: machines.data.entries });
     } catch (err) {
       setError(err.response?.data?.error || "Could not load the gate register");
     } finally {
@@ -124,14 +129,16 @@ export default function GateRegister({ token }) {
   const summary = useMemo(() => {
     const map = new Map();
     for (const d of days) {
-      const s = map.get(d.staff_id) || { name: d.name, days: 0, ms: 0, late: 0 };
+      const s = map.get(d.who) || { name: d.name, days: 0, ms: 0, late: 0 };
       s.days += 1; s.ms += d.ms;
-      map.set(d.staff_id, s);
+      map.set(d.who, s);
     }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [days]);
-  const visitors = data.visitors.filter((v) => (visitorKind === "all" || (v.kind || "visitor") === visitorKind) && (!q || `${v.name} ${v.phone} ${v.company || ""} ${v.meet || ""} ${v.purpose || ""}`.toLowerCase().includes(q)));
-  const stock = data.stock.filter((s) => (stockDir === "all" || s.direction === stockDir) && (!q || `${s.party} ${s.driver || ""} ${s.driver_phone || ""} ${s.vehicle || ""} ${s.doc_no || ""} ${(s.items || []).map((i) => i.item).join(" ")}`.toLowerCase().includes(q)));
+  const visitors = data.visitors.filter((v) => (visitorKind === "all" || (v.kind || "visitor") === visitorKind) && (!q || `${v.name} ${v.phone || ""} ${v.email || ""} ${v.company || ""} ${v.meet || ""} ${v.purpose || ""}`.toLowerCase().includes(q)));
+  const goodsOf = (category) => data.stock.filter((s) => (s.category || "stock") === category && (stockDir === "all" || s.direction === stockDir) && (!q || `${s.party} ${s.driver || ""} ${s.driver_phone || ""} ${s.vehicle || ""} ${s.doc_no || ""} ${(s.items || []).map((i) => i.item).join(" ")}`.toLowerCase().includes(q)));
+  const stock = goodsOf(tab === "returns" ? "return" : "stock");
+  const machines = data.machines.filter((m) => (stockDir === "all" || m.direction === stockDir) && (!q || `${m.serial} ${m.vendor_device_id || ""} ${m.vendor || ""} ${m.company || ""} ${m.sim_number || ""} ${m.person || ""}`.toLowerCase().includes(q)));
   const stockTotals = (dir) => stock.filter((s) => s.direction === dir).reduce((t, s) => ({ n: t.n + 1, cases: t.cases + (s.cases || 0), amount: t.amount + Number(s.amount || 0) }), { n: 0, cases: 0, amount: 0 });
   const inside = data.visitors.filter((v) => !v.out_at);
   const presentNow = data.staff.filter((s) => s.active && s.last?.kind === "in").length;
@@ -147,8 +154,9 @@ export default function GateRegister({ token }) {
   const exportCsv = () => {
     const tag = `${range.from}_to_${range.to}`;
     if (tab === "attendance") downloadCsv(`attendance_${tag}.csv`, [["Date", "Name", "First IN", "Last OUT", "Hours", "Marks"], ...shownDays.map((d) => [d.day, d.name, time(d.firstIn), d.inside ? "Inside" : d.noOut ? "No OUT" : time(d.lastOut), hoursText(d.ms), d.marks.map((m) => `${m.kind.toUpperCase()} ${time(m.at)}`).join(" · ")])]);
-    if (tab === "visitors") downloadCsv(`visitors_${tag}.csv`, [["Type", "Name", "Phone", "Company", "Purpose", "Host", "People", "Vehicle", "In", "Out"], ...visitors.map((v) => [KIND_LABEL[v.kind || "visitor"], v.name, v.phone, v.company, v.purpose, v.meet, v.people, v.vehicle, when(v.in_at), v.out_at ? when(v.out_at) : "Inside"])]);
-    if (tab === "stock") downloadCsv(`stock_${tag}.csv`, [["Date & time", "In/Out", "Distributor / company", "Cases", "Amount (Rs)", "Delivery person", "Mobile", "Vehicle", "Invoice / DC", "Items", "Handled by", "Notes"], ...stock.map((s) => [when(s.at), s.direction === "in" ? "Inward" : "Outward", s.party, s.cases ?? "", s.amount ?? "", s.driver, s.driver_phone, s.vehicle, s.doc_no, (s.items || []).map((i) => `${i.item} ${i.qty} ${i.unit}`).join("; "), s.staff, s.notes])]);
+    if (tab === "visitors") downloadCsv(`visitors_${tag}.csv`, [["Type", "Name", "Phone", "Email", "Company", "Purpose", "Host", "People", "Vehicle", "In", "Out"], ...visitors.map((v) => [KIND_LABEL[v.kind || "visitor"], v.name, v.phone, v.email, v.company, v.purpose, v.meet, v.people, v.vehicle, when(v.in_at), v.out_at ? when(v.out_at) : "Inside"])]);
+    if (tab === "machines") downloadCsv(`machines_${tag}.csv`, [["Date & time", "In/Out", "Serial number", "Vendor device ID", "Vendor", "Connection", "SIM number", "Company", "Brought / taken by", "Mobile", "Handled by", "Notes"], ...machines.map((m) => [when(m.at), m.direction === "in" ? "Inward" : "Outward", m.serial, m.vendor_device_id, m.vendor, m.connectivity === "sim" ? "SIM" : "Wi-Fi", m.sim_number, m.company, m.person, m.person_phone, m.staff, m.notes])]);
+    if (tab === "stock" || tab === "returns") downloadCsv(`${tab}_${tag}.csv`, [["Date & time", "In/Out", ...(tab === "returns" ? ["Regular / expired"] : []), "Distributor / company", "Cases", "Amount (Rs)", "Delivery person", "Mobile", "Vehicle", "Invoice / DC", "Items", "Handled by", "Notes"], ...stock.map((s) => [when(s.at), s.direction === "in" ? "Inward" : "Outward", ...(tab === "returns" ? [SUB_LABEL[s.sub] || ""] : []), s.party, s.cases ?? "", s.amount ?? "", s.driver, s.driver_phone, s.vehicle, s.doc_no, (s.items || []).map((i) => `${i.item} ${i.qty} ${i.unit}`).join("; "), s.staff, s.notes])]);
   };
 
   return (
@@ -157,8 +165,10 @@ export default function GateRegister({ token }) {
         <div className="gr-stats">
           <div><b>{presentNow}</b><span>staff inside now</span></div>
           <div><b>{inside.length}</b><span>visitors inside</span></div>
-          <div><b>{data.stock.filter((s) => s.direction === "in").length}</b><span>stock inward</span></div>
-          <div><b>{data.stock.filter((s) => s.direction === "out").length}</b><span>stock outward</span></div>
+          <div><b>{data.stock.filter((s) => (s.category || "stock") === "stock" && s.direction === "in").length}</b><span>stock inward</span></div>
+          <div><b>{data.stock.filter((s) => (s.category || "stock") === "stock" && s.direction === "out").length}</b><span>stock outward</span></div>
+          <div><b>{data.stock.filter((s) => s.category === "return").length}</b><span>returns</span></div>
+          <div><b>{data.machines.length}</b><span>machines in / out</span></div>
         </div>
       </div>
 
@@ -175,14 +185,14 @@ export default function GateRegister({ token }) {
 
       <div className="gr-controls">
         <div className="gr-tabs">
-          {[["attendance", "🕘 Attendance"], ["visitors", "🪪 Visitors"], ["stock", "📦 Stock In / Out"], ["staff", "👥 Staff"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{l}</button>)}
+          {[["attendance", "🕘 Attendance"], ["visitors", "🪪 Visitors"], ["stock", "📦 Stock In / Out"], ["returns", "↩️ Returns"], ["machines", "🗄️ Machines"], ["staff", "👥 Staff"]].map(([k, l]) => <button key={k} type="button" className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{l}</button>)}
         </div>
         {tab !== "staff" && <div className="gr-range">
           <select value={preset} onChange={(e) => choose(e.target.value)}>{PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}<option value="custom">Custom</option></select>
           {preset === "custom" && <><input type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} /><span>to</span><input type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} /></>}
           <input className="gr-find" placeholder="Search" value={find} onChange={(e) => setFind(e.target.value)} />
           {tab === "visitors" && <select value={visitorKind} onChange={(e) => setVisitorKind(e.target.value)}><option value="all">All types</option>{Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
-          {tab === "stock" && <select value={stockDir} onChange={(e) => setStockDir(e.target.value)}><option value="all">In & out</option><option value="in">Inward</option><option value="out">Outward</option></select>}
+          {["stock", "returns", "machines"].includes(tab) && <select value={stockDir} onChange={(e) => setStockDir(e.target.value)}><option value="all">In & out</option><option value="in">Inward</option><option value="out">Outward</option></select>}
           <button type="button" onClick={exportCsv}>⬇ Excel (CSV)</button>
           <button type="button" onClick={load} disabled={loading}>{loading ? "…" : "⟳"}</button>
         </div>}
@@ -203,7 +213,7 @@ export default function GateRegister({ token }) {
             <div className="gr-table-wrap"><table className="gr-table">
               <thead><tr><th>Date</th><th>Name</th><th>First IN</th><th>Last OUT</th><th className="is-num">Hours</th><th>Marks (selfies)</th></tr></thead>
               <tbody>{shownDays.map((d) => (
-                <tr key={`${d.day}|${d.staff_id}`}>
+                <tr key={d.key}>
                   <td>{dayLabel(d.day)}</td><td><b>{d.name}</b></td><td>{time(d.firstIn)}</td>
                   <td>{d.inside ? <span className="gr-pill is-in">Inside</span> : d.noOut ? <span className="gr-pill is-warn">No OUT</span> : time(d.lastOut)}</td>
                   <td className="is-num"><b>{hoursText(d.ms)}</b></td>
@@ -219,10 +229,10 @@ export default function GateRegister({ token }) {
         <h3>Visitors {inside.length > 0 && <span className="gr-pill is-in">{inside.length} inside now</span>}</h3>
         {!visitors.length ? <p className="gr-empty">No visitors in these dates.</p> : (
           <div className="gr-table-wrap"><table className="gr-table">
-            <thead><tr><th>Photo</th><th>Type</th><th>Name</th><th>Phone</th><th>Company</th><th>Purpose</th><th>Host</th><th className="is-num">People</th><th>Vehicle</th><th>In</th><th>Out</th></tr></thead>
+            <thead><tr><th>Photo</th><th>Type</th><th>Name</th><th>Phone / email</th><th>Company</th><th>Purpose</th><th>Host</th><th className="is-num">People</th><th>Vehicle</th><th>In</th><th>Out</th></tr></thead>
             <tbody>{visitors.map((v) => (
               <tr key={v.id}>
-                <td><Thumb src={v.photo} onOpen={setPhoto} label={v.name} /></td><td><span className={`gr-pill is-kind-${v.kind || "visitor"}`}>{KIND_LABEL[v.kind || "visitor"]}</span></td><td><b>{v.name}</b></td><td>{v.phone}</td><td>{v.company || "—"}</td><td>{v.purpose || "—"}</td><td>{v.meet || "—"}</td>
+                <td><Thumb src={v.photo} onOpen={setPhoto} label={v.name} /></td><td><span className={`gr-pill is-kind-${v.kind || "visitor"}`}>{KIND_LABEL[v.kind || "visitor"]}</span></td><td><b>{v.name}</b></td><td>{v.phone || "—"}{v.email && <small className="gr-note">{v.email}</small>}</td><td>{v.company || "—"}</td><td>{v.purpose || "—"}</td><td>{v.meet || "—"}</td>
                 <td className="is-num">{v.people}</td><td>{v.vehicle || "—"}</td><td>{when(v.in_at)}</td>
                 <td>{v.out_at ? when(v.out_at) : <span className="gr-pill is-in">Inside</span>}</td>
               </tr>
@@ -231,22 +241,44 @@ export default function GateRegister({ token }) {
         )}
       </div>}
 
-      {tab === "stock" && <div className="gr-card">
-        <h3>Stock inward / outward <small>a register only · Live Stock is not changed</small></h3>
+      {(tab === "stock" || tab === "returns") && <div className="gr-card">
+        <h3>{tab === "returns" ? "Returns inward / outward" : "Stock inward / outward"} <small>a register only · Live Stock is not changed</small></h3>
         {stock.length > 0 && <div className="gr-totals">{["in", "out"].map((dir) => { const t = stockTotals(dir); return t.n ? <span key={dir} className={dir === "in" ? "is-in" : "is-out"}>{dir === "in" ? "⬇ Inward" : "⬆ Outward"}: <b>{t.n}</b> entries · <b>{t.cases.toLocaleString("en-IN")}</b> cases · <b>{money(t.amount)}</b></span> : null; })}</div>}
-        {!stock.length ? <p className="gr-empty">No stock entries in these dates.</p> : (
+        {!stock.length ? <p className="gr-empty">No {tab === "returns" ? "returns" : "stock entries"} in these dates.</p> : (
           <div className="gr-table-wrap"><table className="gr-table">
             <thead><tr><th>Date & time</th><th></th><th>Distributor / company</th><th className="is-num">Cases</th><th className="is-num">Amount</th><th>Delivery person</th><th>Vehicle</th><th>Invoice / DC</th><th>Handled by</th><th>Photos</th></tr></thead>
             <tbody>{stock.map((s) => (
               <tr key={s.id}>
                 <td>{when(s.at)}</td>
-                <td><span className={`gr-pill ${s.direction === "in" ? "is-in" : "is-out"}`}>{s.direction === "in" ? "⬇ Inward" : "⬆ Outward"}</span></td>
+                <td><span className={`gr-pill ${s.direction === "in" ? "is-in" : "is-out"}`}>{s.direction === "in" ? "⬇ Inward" : "⬆ Outward"}</span>{s.sub && <span className={`gr-pill ${s.sub === "expired" ? "is-warn" : "is-kind-visitor"}`}>{SUB_LABEL[s.sub]}</span>}</td>
                 <td><b>{s.party}</b>{s.notes && <small className="gr-note">{s.notes}</small>}</td>
                 <td className="is-num"><b>{s.cases ?? "—"}</b>{(s.items || []).length > 0 && <ul className="gr-items">{s.items.map((i, n) => <li key={n}>{i.item} <b>{i.qty} {i.unit}</b></li>)}</ul>}</td>
                 <td className="is-num">{s.amount != null ? money(s.amount) : "—"}</td>
                 <td>{s.driver || "—"}{s.driver_phone && <small className="gr-note">{s.driver_phone}</small>}</td>
                 <td>{s.vehicle || "—"}</td><td>{s.doc_no || "—"}</td><td>{s.staff || "—"}</td>
                 <td><div className="gr-marks">{(s.photos || []).length ? s.photos.map((p, n) => <Thumb key={n} src={p} onOpen={setPhoto} label={n ? "Invoice / DC" : "Goods"} />) : <Thumb src="" />}</div></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </div>}
+
+      {tab === "machines" && <div className="gr-card">
+        <h3>Machines inward / outward <small>vending machines coming in or going out</small></h3>
+        {!machines.length ? <p className="gr-empty">No machines in these dates.</p> : (
+          <div className="gr-table-wrap"><table className="gr-table">
+            <thead><tr><th>Date & time</th><th></th><th>Serial number</th><th>Vendor device ID</th><th>Vendor</th><th>Connection</th><th>Company</th><th>Brought / taken by</th><th>Handled by</th><th>Photos</th></tr></thead>
+            <tbody>{machines.map((m) => (
+              <tr key={m.id}>
+                <td>{when(m.at)}</td>
+                <td><span className={`gr-pill ${m.direction === "in" ? "is-in" : "is-out"}`}>{m.direction === "in" ? "⬇ Inward" : "⬆ Outward"}</span></td>
+                <td><b>{m.serial}</b>{m.notes && <small className="gr-note">{m.notes}</small>}</td>
+                <td>{m.vendor_device_id || "—"}</td><td>{m.vendor || "—"}</td>
+                <td>{m.connectivity === "sim" ? <>📶 SIM<small className="gr-note">{m.sim_number}</small></> : m.connectivity === "wifi" ? "🛜 Wi-Fi" : "—"}</td>
+                <td><b>{m.company || "—"}</b></td>
+                <td>{m.person || "—"}{m.person_phone && <small className="gr-note">{m.person_phone}</small>}</td>
+                <td>{m.staff || "—"}</td>
+                <td><div className="gr-marks">{(m.photos || []).length ? m.photos.map((p, n) => <Thumb key={n} src={p} onOpen={setPhoto} label={n ? "Serial label / DC" : "Machine"} />) : <Thumb src="" />}</div></td>
               </tr>
             ))}</tbody>
           </table></div>
