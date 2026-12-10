@@ -6849,3 +6849,4 @@ select.gt-input option { background: #141416; color: #f6f1e3; }
 .gr-pill.is-kind-visitor { background: #eef2ff; color: #3730a3; }
 .gr-pill.is-kind-vendor { background: #fef3c7; color: #92400e; }
 .gr-pill.is-kind-delivery { background: #e0f2fe; color: #075985; }
+.gr-hint { color: var(--text-muted); font-size: 13px; margin: 0 0 12px; line-height: 1.5; }

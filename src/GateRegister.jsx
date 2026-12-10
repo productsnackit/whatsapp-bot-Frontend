@@ -248,22 +248,24 @@ export default function GateRegister({ token }) {
 
       {tab === "staff" && <div className="gr-card">
         <h3>Staff list <small>these names show on the tablet for attendance</small></h3>
+        <p className="gr-hint">All employees from <b>Employees &amp; access</b> are here by themselves; a new employee appears within a minute, and name / department / phone follow that page. Add others here who mark attendance but don't use the dashboard (security, loaders, drivers).</p>
         <form className="gr-add" onSubmit={addStaff}>
           <input placeholder="Name *" value={newStaff.name} onChange={(e) => setNewStaff((s) => ({ ...s, name: e.target.value }))} />
           <input placeholder="Role / department" value={newStaff.role} onChange={(e) => setNewStaff((s) => ({ ...s, role: e.target.value }))} />
           <input placeholder="Phone" inputMode="numeric" value={newStaff.phone} onChange={(e) => setNewStaff((s) => ({ ...s, phone: e.target.value }))} />
-          <button type="submit" disabled={!newStaff.name.trim()}>+ Add staff</button>
+          <button type="submit" disabled={!newStaff.name.trim()}>+ Add other staff</button>
         </form>
         {!data.staff.length ? <p className="gr-empty">No staff yet. Add the people who should mark attendance on the tablet.</p> : (
           <div className="gr-table-wrap"><table className="gr-table">
-            <thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Today</th><th></th></tr></thead>
+            <thead><tr><th>Name</th><th>Department / role</th><th>Phone</th><th>From</th><th>Today</th><th></th></tr></thead>
             <tbody>{data.staff.map((s) => (
               <tr key={s.id} className={s.active ? "" : "is-off"}>
                 <td><b>{s.name}</b></td><td>{s.role || "—"}</td><td>{s.phone || "—"}</td>
+                <td>{s.employee ? <span className="gr-pill is-kind-visitor">Employees</span> : <span className="gr-pill is-kind-vendor">Added here</span>}</td>
                 <td>{s.last?.kind === "in" ? <span className="gr-pill is-in">IN since {time(s.last.at)}</span> : s.last?.kind === "out" ? <span className="gr-pill is-out">OUT at {time(s.last.at)}</span> : "—"}</td>
                 <td className="gr-actions">
-                  <button type="button" onClick={() => { const name = window.prompt("Name", s.name); if (name === null) return; const role = window.prompt("Role / department", s.role || ""); if (role === null) return; const phone = window.prompt("Phone", s.phone || ""); if (phone === null) return; editStaff(s, { name, role, phone }); }}>Edit</button>
-                  <button type="button" onClick={() => editStaff(s, { active: !s.active })}>{s.active ? "Remove from tablet" : "Show on tablet"}</button>
+                  {!s.employee && <button type="button" onClick={() => { const name = window.prompt("Name", s.name); if (name === null) return; const role = window.prompt("Role / department", s.role || ""); if (role === null) return; const phone = window.prompt("Phone", s.phone || ""); if (phone === null) return; editStaff(s, { name, role, phone }); }}>Edit</button>}
+                  <button type="button" onClick={() => editStaff(s, { active: !s.active })}>{s.active ? "Hide from tablet" : "Show on tablet"}</button>
                 </td>
               </tr>
             ))}</tbody>
