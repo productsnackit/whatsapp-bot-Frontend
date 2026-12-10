@@ -73,6 +73,8 @@ export default function GateRegister({ token }) {
   const [find, setFind] = useState("");
   const [stockDir, setStockDir] = useState("all");
   const [newStaff, setNewStaff] = useState({ name: "", role: "", phone: "" });
+  const [tabletKey, setTabletKey] = useState("");
+  const [copied, setCopied] = useState(false);
   const today = istToday();
 
   const load = useCallback(async () => {
@@ -93,6 +95,17 @@ export default function GateRegister({ token }) {
     }
   }, [headers, range]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { API.get("/gate/tablet-key", { headers }).then(({ data }) => setTabletKey(data.key)).catch(() => {}); }, [headers]);
+  const tabletLink = tabletKey ? `${window.location.origin}/?gate=${tabletKey}` : "";
+  const copyLink = async () => {
+    try { await navigator.clipboard.writeText(tabletLink); } catch { window.prompt("Copy this link", tabletLink); }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  const newLink = async () => {
+    if (!window.confirm("Make a new tablet link? The old link stops working at once, so the tablet must open the new one.")) return;
+    try { const { data } = await API.post("/gate/tablet-key", {}, { headers }); setTabletKey(data.key); } catch (err) { setError(err.response?.data?.error || "Could not make a new link"); }
+  };
 
   const choose = (p) => { setPreset(p); if (p !== "custom") setRange(rangeFor(p)); };
   const q = find.trim().toLowerCase();
@@ -136,8 +149,17 @@ export default function GateRegister({ token }) {
           <div><b>{data.stock.filter((s) => s.direction === "in").length}</b><span>stock inward</span></div>
           <div><b>{data.stock.filter((s) => s.direction === "out").length}</b><span>stock outward</span></div>
         </div>
-        <a className="gr-tablet-link" href="/?gate" target="_blank" rel="noreferrer">📱 Open the tablet app</a>
       </div>
+
+      {tabletLink && <div className="gr-card gr-link">
+        <div><b>📱 Tablet link</b><small>Open this once on the gate tablet: it goes straight in, no login. Keep it private: anyone with it can make entries (not see the history).</small></div>
+        <code>{tabletLink}</code>
+        <div className="gr-link-actions">
+          <button type="button" className="is-main" onClick={copyLink}>{copied ? "✓ Copied" : "Copy link"}</button>
+          <a href={tabletLink} target="_blank" rel="noreferrer">Open</a>
+          <button type="button" onClick={newLink}>Make a new link</button>
+        </div>
+      </div>}
 
       <div className="gr-controls">
         <div className="gr-tabs">

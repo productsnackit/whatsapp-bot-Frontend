@@ -2,13 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import "./styles.css";
 
-/* The gate tablet (/?gate), in place of the paper registers: Attendance, Visitors, Stock inward /
-   outward, each with a photo. Log in once with an account that has "Gate register (tablet)" in
-   Employees & access; the tablet stays logged in. Entries are seen in the dashboard (Gate Register).
-   Server: gateRegister.js. */
+/* The gate tablet, in place of the paper registers: Attendance, Visitors, Stock inward / outward,
+   each with a photo. No login: open the private tablet link from the dashboard (Gate Register →
+   Tablet link, /?gate=<key>) once; the tablet remembers it. Server: gateRegister.js. */
 
 const API = axios.create({ baseURL: "https://whatsapp-bot-backend-b3nb.onrender.com", timeout: 60000 });
-const KEY = "gateToken";
+const KEY = "gateKey";
 const PURPOSES = ["Meeting", "Interview", "Delivery", "Service / Repair", "Vendor", "Other"];
 const UNITS = ["pcs", "boxes", "cases", "crates", "bags", "kg", "litres"];
 const time = (at) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
@@ -93,7 +92,7 @@ function Camera({ facing: startFacing = "user", photo, onPhoto, label = "Photo" 
   );
 }
 
-function Header({ name, onHome, onLogout, title }) {
+function Header({ onHome, title }) {
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
   return (
@@ -106,7 +105,7 @@ function Header({ name, onHome, onLogout, title }) {
         <b>{now.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</b>
         <span>{now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span>
       </div>
-      <div className="gt-bar-user">{name && <span>{name}</span>}<button type="button" onClick={onLogout}>Log out</button></div>
+      <div className="gt-bar-user"><span>🔒 Gate tablet</span></div>
     </header>
   );
 }
@@ -315,8 +314,8 @@ function Stock({ api, today, direction, onDone, onBack }) {
   );
 }
 
-function Tablet({ token, name, onLogout }) {
-  const api = useRef(axios.create({ baseURL: API.defaults.baseURL, timeout: 60000, headers: { Authorization: `Bearer ${token}` } })).current;
+function Tablet({ tabletKey, onBadKey }) {
+  const api = useRef(axios.create({ baseURL: API.defaults.baseURL, timeout: 60000, headers: { "X-Gate-Key": tabletKey } })).current;
   const [screen, setScreen] = useState("home");
   const [today, setToday] = useState(null);
   const [done, setDone] = useState(null);
@@ -328,10 +327,10 @@ function Tablet({ token, name, onLogout }) {
       setToday(data);
       setError("");
     } catch (err) {
-      if (err.response?.status === 401 || err.response?.status === 403) onLogout();
+      if (err.response?.status === 401) onBadKey();
       else setError("No connection to the server. Retrying…");
     }
-  }, [api, onLogout]);
+  }, [api, onBadKey]);
   useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 60000); return () => clearInterval(t); }, [load]);
   // Back home a few seconds after a saved entry.
   useEffect(() => { if (!done) return undefined; const t = setTimeout(() => { setDone(null); setScreen("home"); }, 5000); return () => clearTimeout(t); }, [done]);
@@ -340,7 +339,7 @@ function Tablet({ token, name, onLogout }) {
 
   return (
     <div className="gt-shell">
-      <Header name={name} onHome={home} onLogout={() => { if (window.confirm("Log out of this tablet?")) onLogout(); }} />
+      <Header onHome={home} />
       <main className="gt-main">
         {error && <div className="gt-error is-top">{error}</div>}
         {done ? (
@@ -382,59 +381,37 @@ function Tablet({ token, name, onLogout }) {
   );
 }
 
+// The key from the private link (/?gate=<key>), kept on this tablet; the address bar is cleaned.
+function readKey() {
+  const fromLink = new URLSearchParams(window.location.search).get("gate");
+  if (fromLink && fromLink.length >= 16) {
+    localStorage.setItem(KEY, fromLink);
+    window.history.replaceState(null, "", `${window.location.pathname}?gate`);
+    return fromLink;
+  }
+  return localStorage.getItem(KEY) || "";
+}
+
 export default function GateApp() {
   useBrandFont();
-  const [token, setToken] = useState(() => localStorage.getItem(KEY) || "");
-  const [name, setName] = useState(() => localStorage.getItem(`${KEY}Name`) || "");
-  const [form, setForm] = useState({ username: "", password: "" });
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [tabletKey, setTabletKey] = useState(readKey);
+  const [changed, setChanged] = useState(false);
+  const badKey = useCallback(() => { localStorage.removeItem(KEY); setTabletKey(""); setChanged(true); }, []);
 
-  const login = async (event) => {
-    event.preventDefault();
-    if (busy || !form.username.trim() || !form.password) return;
-    setBusy(true);
-    setError("");
-    try {
-      const { data } = await API.post("/login", { username: form.username.trim(), password: form.password });
-      if (!data.isAdmin && !(data.pages || []).includes("gate")) {
-        API.post("/logout", {}, { headers: { Authorization: `Bearer ${data.token}` } }).catch(() => {});
-        setError("This login doesn't have the Gate register.");
-        return;
-      }
-      localStorage.setItem(KEY, data.token);
-      localStorage.setItem(`${KEY}Name`, data.name || data.username || "");
-      setName(data.name || data.username || "");
-      setToken(data.token);
-    } catch (err) {
-      setError(err.response?.status === 401 ? "Wrong username or password" : "Login failed. Check your connection and try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const logout = useCallback(() => {
-    const old = localStorage.getItem(KEY);
-    if (old) API.post("/logout", {}, { headers: { Authorization: `Bearer ${old}` } }).catch(() => {});
-    localStorage.removeItem(KEY);
-    localStorage.removeItem(`${KEY}Name`);
-    setToken("");
-  }, []);
-
-  if (!token) {
+  if (!tabletKey) {
     return (
       <div className="nxa-login">
-        <form className="nxa-login-card" onSubmit={login}>
+        <div className="nxa-login-card">
           <span className="nxa-mark is-big"><img src="/brand-mark.png" alt="Snackit" /></span>
           <h1><span className="nxa-snackit">Snackit</span> <span className="nxa-rest">Gate Register</span></h1>
           <p>Attendance · Visitors · Stock in &amp; out</p>
-          <input placeholder="Username" autoComplete="username" value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} />
-          <input placeholder="Password" type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
-          {error && <div className="nxa-error">{error}</div>}
-          <button type="submit" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
-          <small>Log in once · the tablet stays logged in</small>
-        </form>
+          <div className="gt-nokey">{changed
+            ? "This tablet link was changed. Open the new tablet link from the dashboard (Gate Register → Tablet link)."
+            : "Open this tablet's private link from the dashboard: Gate Register → Tablet link → Copy, then open it on this tablet. No login is needed after that."}</div>
+          <small>Powered by Snackit</small>
+        </div>
       </div>
     );
   }
-  return <Tablet token={token} name={name} onLogout={logout} />;
+  return <Tablet tabletKey={tabletKey} onBadKey={badKey} />;
 }
