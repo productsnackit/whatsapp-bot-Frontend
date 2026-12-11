@@ -326,7 +326,7 @@ function NamePicker({ people, value, onChange, placeholder = "Type 3 letters of 
 const byName = (list) => [...(list || [])].sort((x, y) => x.name.localeCompare(y.name));
 
 /* ---------- Attendance: Helper / Security (IN or OUT + selfie) or an employee (name only) ---------- */
-const CREW = [["helper", "🧰", "Helper"], ["security", "🛡️", "Security"]];
+const CREW = [["helper", "🧰", "Helper"], ["security", "🛡️", "Security"], ["ops", "🚚", "Office - Ops"]];
 
 /* A line for each employee as they check IN or OUT. The tablet walks through the list in a
    shuffled order, so the next person always gets a different one and nobody sees the same
@@ -414,7 +414,7 @@ function nextQuote(kind) {
 }
 
 function Attendance({ api, today, onDone, onBack }) {
-  const [crew, setCrew] = useState(""); // "helper" | "security" | ""
+  const [crew, setCrew] = useState(""); // "helper" | "security" | "ops" | ""
   const [crewKind, setCrewKind] = useState(""); // "in" | "out"
   const [person, setPerson] = useState(null);
   const [photo, setPhoto] = useState("");
@@ -837,7 +837,7 @@ function Home({ today, go }) {
   const track = useRef(null);
   const [page, setPage] = useState(0);
   const tiles = [
-    [["attendance", "🕘", "Attendance", "Employees, helpers & security", today && `${today.present} inside now · ${today.came} came today`],
+    [["attendance", "🕘", "Attendance", "Employees, helpers, security & ops", today && `${today.present} inside now · ${today.came} came today`],
       ["visitors", "🪪", "Visitors", "Visitors, vendors, samples, delivery", today && `${today.visitors_inside.length} inside now`],
       ["stock", "📦", "Stock In / Out", "Goods coming in or going out", today && `Today: ${today.stock_in} in · ${today.stock_out} out`]],
     [["returns", "↩️", "Returns In / Out", "Goods coming back or sent back", today && `Today: ${today.return_in || 0} in · ${today.return_out || 0} out`],

@@ -59,7 +59,7 @@ function daysOf(marks, today) {
 }
 
 const KIND_LABEL = { visitor: "Visitor", vendor: "Vendor", samples: "Samples", delivery: "Delivery person" };
-const ROLE_LABEL = { helper: "Helper", security: "Security" };
+const ROLE_LABEL = { helper: "Helper", security: "Security", ops: "Office - Ops" };
 const ASSET_LABEL = { machine: "🗄️ Machine", device: "💻 Device", sim: "📶 SIM", part: "🔧 Machine part", other: "📦 Other" };
 const SUB_LABEL = { regular: "Regular stock", expired: "Expired" };
 const num = (n) => Number(n || 0).toLocaleString("en-IN");
@@ -187,6 +187,7 @@ export default function GateRegister({ token }) {
       ["Attendance", "Employee hours (total)", Math.round(emp.reduce((t, d) => t + d.ms, 0) / 36e5), "", ""],
       ["Attendance", "Helpers IN", data.marks.filter((m) => m.role === "helper" && m.kind === "in").length, "", ""],
       ["Attendance", "Security IN", data.marks.filter((m) => m.role === "security" && m.kind === "in").length, "", ""],
+      ["Attendance", "Office - Ops (refillers) IN", data.marks.filter((m) => m.role === "ops" && m.kind === "in").length, "", ""],
       ...Object.entries(KIND_LABEL).map(([k, l]) => ["Visitors", l, vis.filter((v) => (v.kind || "visitor") === k).length, "", ""]),
       ["Visitors", "Still inside now", inside.length, "", ""],
       ["Stock", "Inward", ...g(goods("stock", "in"))],
@@ -273,7 +274,7 @@ export default function GateRegister({ token }) {
         rows={summaryRows} />}
 
       {tab === "attendance" && <>
-        <Sheet title="Attendance · day by day" note="employees with hours; helpers and security by selfie"
+        <Sheet title="Attendance · day by day" note="employees with hours; helpers, security and Office - Ops by selfie"
           cols={[
             ["Date", (d) => d.day, (d) => dayLabel(d.day)],
             ["Name", (d) => d.name, (d) => <b>{d.name}</b>],

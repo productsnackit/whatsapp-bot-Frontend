@@ -6920,7 +6920,7 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 
 /* Attendance: Helper / Security cards, then employees */
 .gt-att { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-.gt-crew { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.gt-crew { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .gt-crew-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 14px; border-radius: 20px; border: 1px solid var(--line); background: linear-gradient(160deg, #1b1b1e, #111113); color: var(--ivory); font: inherit; cursor: pointer; transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s; }
 .gt-crew-card:hover { border-color: rgba(242, 201, 76, 0.6); box-shadow: 0 10px 30px rgba(242, 201, 76, 0.12); }
 .gt-crew-card:active { transform: scale(0.97); }
