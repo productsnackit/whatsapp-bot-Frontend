@@ -6959,6 +6959,16 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 .gt-battery.is-low b { color: #ff7a70; }
 .gt-battery.is-charging .gt-battery-body > span { background: var(--gold); }
 .gt-battery-bolt { color: var(--gold); }
+.gt-net { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.gt-net b { font-weight: 700; color: var(--ivory); }
+.gt-net svg path, .gt-net svg circle { fill: none; stroke: rgba(255,255,255,0.22); stroke-width: 2.2; stroke-linecap: round; }
+.gt-net svg .on { stroke: #6be38a; }
+.gt-net svg .dot { fill: rgba(255,255,255,0.22); stroke: none; }
+.gt-net svg .dot.on { fill: #6be38a; }
+.gt-net svg .cut { stroke: #ff5a4f; stroke-width: 2.4; }
+.gt-net.is-off b { color: #ff7a70; }
+.gt-net.is-off { animation: gtNetBlink 1.6s ease-in-out infinite; }
+@keyframes gtNetBlink { 50% { opacity: 0.55; } }
 
 /* ===== Gate Register: Excel-style sheets ===== */
 .gr-excel { background: #0f7b3e !important; color: #fff !important; border-color: #0f7b3e !important; font-weight: 700 !important; }

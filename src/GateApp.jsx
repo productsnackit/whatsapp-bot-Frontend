@@ -221,6 +221,51 @@ function Battery() {
   );
 }
 
+/* Is the tablet online? The browser says if it is on a network; a tiny check every 30 s
+   (a small file from our own site, not the backend) tells if the internet really works. */
+function useNetwork() {
+  const read = () => {
+    const c = navigator.connection;
+    return { online: navigator.onLine, type: c?.type || "", eff: c?.effectiveType || "" };
+  };
+  const [net, setNet] = useState(read);
+  const [reach, setReach] = useState(true);
+  useEffect(() => {
+    const upd = () => setNet(read());
+    const check = () => {
+      if (!navigator.onLine) { setReach(false); return; }
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+      fetch(`/favicon.svg?net=${Date.now()}`, { cache: "no-store", signal: ctl.signal })
+        .then((r) => setReach(r.ok)).catch(() => setReach(false)).finally(() => clearTimeout(t));
+    };
+    const on = () => { upd(); check(); };
+    window.addEventListener("online", on); window.addEventListener("offline", on);
+    navigator.connection?.addEventListener?.("change", on);
+    check(); const iv = setInterval(check, 30000);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", on); navigator.connection?.removeEventListener?.("change", on); clearInterval(iv); };
+  }, []);
+  return { ...net, ok: net.online && reach };
+}
+
+function Network() {
+  const n = useNetwork();
+  const mobile = n.type === "cellular";
+  const label = !n.online ? "No Wi-Fi" : !n.ok ? "No internet" : mobile ? "Mobile data" : "Wi-Fi";
+  const bars = !n.ok ? 0 : n.eff === "slow-2g" || n.eff === "2g" ? 1 : n.eff === "3g" ? 2 : 3;
+  return (
+    <span className={`gt-net${n.ok ? "" : " is-off"}`} title={n.ok ? "Connected" : "Not connected: entries cannot be saved until it comes back"}>
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M2 8.5a15 15 0 0 1 20 0" className={bars >= 3 ? "on" : ""} />
+        <path d="M5.5 12a10 10 0 0 1 13 0" className={bars >= 2 ? "on" : ""} />
+        <path d="M9 15.5a5 5 0 0 1 6 0" className={bars >= 1 ? "on" : ""} />
+        <circle cx="12" cy="19" r="1.6" className={n.ok ? "dot on" : "dot"} />
+        {!n.ok && <path d="M4 3 L20 21" className="cut" />}
+      </svg>
+      <b>{label}</b>
+    </span>
+  );
+}
+
 function Header({ onHome, title, awake, kiosk, onKiosk, onUnlock }) {
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
@@ -235,6 +280,7 @@ function Header({ onHome, title, awake, kiosk, onKiosk, onUnlock }) {
         <span>{now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span>
       </div>
       <div className="gt-bar-user">
+        <Network />
         <Battery />
         {kiosk ? <button type="button" className="gt-kiosk-exit" onClick={onUnlock} aria-label="Leave kiosk mode">🔒</button> : <button type="button" className="gt-kiosk-btn" onClick={onKiosk}>🖥️ Kiosk mode</button>}
         {!kiosk && awake === true && <span className="gt-awake" title="This screen will not go to sleep while the gate app is open">☀️ Screen stays on</span>}
