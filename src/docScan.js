@@ -60,8 +60,73 @@ function otsu(g) {
   return t;
 }
 
+const quadArea = (q) => Math.abs(q.reduce((t, [x, y], i) => { const [x2, y2] = q[(i + 1) % 4]; return t + x * y2 - x2 * y; }, 0)) / 2;
+
+/* With a guide frame (the page held up to the camera inside the frame on screen): the background
+   (a white wall, a shirt, hands) can be as bright as the paper, so here we look for the page's
+   four straight edges, each one near its side of the frame. A side with no clear edge (a hand
+   over it) keeps the frame's line. guide = { x, y, w, h } in the photo's pixels. */
+export function findCorners(src, guide) {
+  if (!guide) return findCornersIn(src);
+  const frame = [[guide.x, guide.y], [guide.x + guide.w, guide.y], [guide.x + guide.w, guide.y + guide.h], [guide.x, guide.y + guide.h]];
+  const { g: raw, w, h, scale } = smallGray(src, 480);
+  const g = boxBlur(raw, w, h, 1);
+  // Brightness change across x (gx: right minus left) and across y (gy: below minus above).
+  const gx = new Float32Array(w * h); const gy = new Float32Array(w * h);
+  let total = 0;
+  for (let y = 1; y < h - 1; y += 1) {
+    for (let x = 1; x < w - 1; x += 1) {
+      const i = y * w + x;
+      gx[i] = g[i + 1] - g[i - 1] + (g[i - w + 1] - g[i - w - 1] + g[i + w + 1] - g[i + w - 1]) / 2;
+      gy[i] = g[i + w] - g[i - w] + (g[i + w - 1] - g[i - w - 1] + g[i + w + 1] - g[i - w + 1]) / 2;
+      total += Math.abs(gx[i]) + Math.abs(gy[i]);
+    }
+  }
+  const mean = total / (2 * w * h) || 1;
+  const X = guide.x * scale; const Y = guide.y * scale; const GW = guide.w * scale; const GH = guide.h * scale;
+  const inside = (x, y) => x >= 1 && y >= 1 && x < w - 1 && y < h - 1;
+  // Best line for one side: try both ends of the line at many offsets, keep the strongest edge
+  // that has the paper (brighter) on the inside. sign: +1 when inside is below / right.
+  const side = (horizontal, base, span, from, sign) => {
+    const a0 = from + span * 0.12; const a1 = from + span * 0.88;
+    const size = horizontal ? GH : GW; // look a little outside the frame, more inside it
+    const lo = base - size * (sign > 0 ? 0.14 : 0.22); const hi = base + size * (sign > 0 ? 0.22 : 0.14);
+    const map = horizontal ? gy : gx;
+    let best = { score: 0, p: base, q: base };
+    for (let p = lo; p <= hi; p += 1.5) {
+      for (let q = Math.max(lo, p - 30); q <= Math.min(hi, p + 30); q += 1.5) {
+        let sum = 0; let n = 0;
+        for (let k = 0; k <= 40; k += 1) {
+          const t = k / 40; const a = a0 + (a1 - a0) * t; const b = p + (q - p) * t;
+          const x = Math.round(horizontal ? a : b); const y = Math.round(horizontal ? b : a);
+          if (inside(x, y)) { const v = map[y * w + x] * sign; sum += v > 0 ? v : 0; n += 1; }
+        }
+        const sc = n ? sum / n : 0;
+        if (sc > best.score) best = { score: sc, p, q };
+      }
+    }
+    const ok = best.score > mean * 2.2;
+    const p = ok ? best.p : base; const q = ok ? best.q : base;
+    return horizontal ? [[a0, p], [a1, q]] : [[p, a0], [q, a1]];
+  };
+  const top = side(true, Y, GW, X, 1);
+  const bottom = side(true, Y + GH, GW, X, -1);
+  const left = side(false, X, GH, Y, 1);
+  const right = side(false, X + GW, GH, Y, -1);
+  const meet = ([[x1, y1], [x2, y2]], [[x3, y3], [x4, y4]]) => {
+    const d = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+    if (Math.abs(d) < 1e-6) return null;
+    const a = x1 * y2 - y1 * x2; const b = x3 * y4 - y3 * x4;
+    return [(a * (x3 - x4) - (x1 - x2) * b) / d / scale, (a * (y3 - y4) - (y1 - y2) * b) / d / scale];
+  };
+  const q = [meet(top, left), meet(top, right), meet(bottom, right), meet(bottom, left)];
+  if (q.some((p) => !p || p[0] < -5 || p[1] < -5 || p[0] > src.width + 5 || p[1] > src.height + 5)) return frame;
+  const share = quadArea(q) / (guide.w * guide.h);
+  return share > 0.3 && share < 1.6 ? q.map(([x, y]) => [Math.min(src.width, Math.max(0, x)), Math.min(src.height, Math.max(0, y))]) : frame;
+}
+
 // The page is usually the biggest bright patch: take it, then its four outer corners.
-export function findCorners(src) {
+function findCornersIn(src) {
   const { g: raw, w, h, scale } = smallGray(src, 360);
   const g = boxBlur(raw, w, h, 2);
   const t = otsu(g);
