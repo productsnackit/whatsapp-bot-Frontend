@@ -549,7 +549,7 @@ function Goods({ api, today, category, onDone, onBack }) {
   const [error, setError] = useState("");
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const num = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value.replace(key === "cases" ? /\D/g : /[^\d.]/g, "") }));
-  const ok = form.party.trim() && form.driver.trim() && form.driver_phone.replace(/\D/g, "").length === 10 && Number(form.cases) > 0 && Number(form.amount) > 0 && photos[0] && (!needSub || sub);
+  const ok = form.party.trim() && form.driver.trim() && [0, 10].includes(form.driver_phone.replace(/\D/g, "").length) && Number(form.cases) > 0 && Number(form.amount) > 0 && photos[0] && (!needSub || sub);
 
   const save = async () => {
     setBusy(true);
@@ -589,7 +589,7 @@ function Goods({ api, today, category, onDone, onBack }) {
           <datalist id="gt-parties">{(today?.parties || []).map((p) => <option key={p} value={p} />)}</datalist>
           <div className="gt-row">
             <label>{inward ? "Delivered by (name) *" : "Taken by (name) *"}<input className="gt-input" value={form.driver} onChange={set("driver")} placeholder="Delivery person's name" /></label>
-            <label>Mobile number *<input className="gt-input" inputMode="numeric" value={form.driver_phone} onChange={set("driver_phone")} placeholder="10-digit mobile" maxLength={14} /></label>
+            <label>Mobile number (optional)<input className="gt-input" inputMode="numeric" value={form.driver_phone} onChange={set("driver_phone")} placeholder="10-digit mobile" maxLength={14} /></label>
           </div>
           <div className="gt-row">
             <label>How many cases? *<input className="gt-input is-num" inputMode="numeric" value={form.cases} onChange={num("cases")} placeholder="0" /></label>
@@ -609,7 +609,7 @@ function Goods({ api, today, category, onDone, onBack }) {
           </>}
           {error && <div className="gt-error">{error}</div>}
           <button type="button" className={`gt-btn is-big ${inward ? "is-in" : "is-out"}`} disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : `✅ Done · Save ${inward ? "inward" : "outward"}`}</button>
-          {!ok && <p className="gt-hint">Needed: {[needSub && "regular or expired", "distributor / company", "delivery person's name and mobile", "cases", "amount", inward ? "invoice / DC photo" : "goods photo"].filter(Boolean).join(", ")}.</p>}
+          {!ok && <p className="gt-hint">Needed: {[needSub && "regular or expired", "distributor / company", "delivery person's name", ![0, 10].includes(form.driver_phone.replace(/\D/g, "").length) && "a full 10-digit mobile (or leave it empty)", "cases", "amount", inward ? "invoice / DC photo" : "goods photo"].filter(Boolean).join(", ")}.</p>}
         </div>
       </div>
     </section>
