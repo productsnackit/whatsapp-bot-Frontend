@@ -487,7 +487,7 @@ function Attendance({ api, today, onDone, onBack }) {
 }
 
 /* ---------- Visitors: visitor / vendor / samples / delivery person ---------- */
-const VISITOR_KINDS = [["visitor", "🙋 Visitor"], ["vendor", "🏢 Vendor"], ["samples", "🎁 Samples"], ["delivery", "🛵 Delivery person"]];
+const VISITOR_KINDS = [["visitor", "🙋 Visitor"], ["vendor", "🛠️ Vendor"], ["samples", "🎁 Samples"], ["delivery", "🛵 Delivery person"]];
 const PURPOSES = {
   visitor: ["Meeting", "Interview", "Personal visit", "Other"],
   vendor: ["Supply / stock", "Payment / accounts", "Sales meeting", "Service / repair", "Other"],
