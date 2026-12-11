@@ -570,7 +570,7 @@ function Goods({ api, today, category, onDone, onBack }) {
       <div className="gt-two">
         <div className="gt-form">
           <label>Inward or outward? *
-            <select className={`gt-input is-big is-dir-${direction}`} value={direction} onChange={(e) => { setDirection(e.target.value); setSub(""); }}>
+            <select className={`gt-input is-big is-dir-${direction}`} value={direction} onChange={(e) => { setDirection(e.target.value); setSub(""); setPhotos(["", ""]); }}>
               <option value="in">{G.in}</option>
               <option value="out">{G.out}</option>
             </select>
@@ -603,11 +603,13 @@ function Goods({ api, today, category, onDone, onBack }) {
           <label>Notes<input className="gt-input" value={form.notes} onChange={set("notes")} placeholder="Damage, shortage, anything to note" /></label>
         </div>
         <div className="gt-confirm">
-          <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos((list) => [p, list[1]])} label="Goods photo *" />
+          {inward ? <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos([p, ""])} label="Invoice / DC photo *" key="cam-inv" /> : <>
+          <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos((list) => [p, list[1]])} label="Goods photo *" key="cam-goods" />
           {photos[0] && <Camera facing="environment" photo={photos[1]} onPhoto={(p) => setPhotos((list) => [list[0], p])} label="Invoice / DC photo (optional)" />}
+          </>}
           {error && <div className="gt-error">{error}</div>}
           <button type="button" className={`gt-btn is-big ${inward ? "is-in" : "is-out"}`} disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : `✅ Done · Save ${inward ? "inward" : "outward"}`}</button>
-          {!ok && <p className="gt-hint">Needed: {[needSub && "regular or expired", "distributor / company", "delivery person's name and mobile", "cases", "amount", "goods photo"].filter(Boolean).join(", ")}.</p>}
+          {!ok && <p className="gt-hint">Needed: {[needSub && "regular or expired", "distributor / company", "delivery person's name and mobile", "cases", "amount", inward ? "invoice / DC photo" : "goods photo"].filter(Boolean).join(", ")}.</p>}
         </div>
       </div>
     </section>
@@ -655,8 +657,8 @@ function Assets({ api, today, onDone, onBack }) {
   };
 
   const need = machine
-    ? ["machine brand", "device yes / no", "serial number", ...(withDevice ? ["which device", "vendor device ID", `SIM or Wi-Fi${form.connectivity === "sim" ? " (and SIM number)" : ""}`] : []), "company", "machine photo"]
-    : [{ device: "which device", sim: "SIM number", part: "which part", other: "what it is" }[asset], "location", inward ? "who is bringing it" : "who is taking it", `${thing} photo`];
+    ? ["machine brand", "device yes / no", "serial number", ...(withDevice ? ["which device", "vendor device ID", `SIM or Wi-Fi${form.connectivity === "sim" ? " (and SIM number)" : ""}`] : []), "company", inward ? "invoice / DC photo" : "machine photo"]
+    : [{ device: "which device", sim: "SIM number", part: "which part", other: "what it is" }[asset], "location", inward ? "who is bringing it" : "who is taking it", inward ? "invoice / DC photo" : `${thing} photo`];
   return (
     <section className="gt-screen gt-rise">
       <div className="gt-screen-head"><button type="button" className="gt-back" onClick={onBack}>‹ Back</button><h2>Assets In / Out</h2></div>
@@ -664,7 +666,7 @@ function Assets({ api, today, onDone, onBack }) {
         <div className="gt-form">
           <div className="gt-row">
             <label>Inward or outward? *
-              <select className={`gt-input is-big is-dir-${direction}`} value={direction} onChange={(e) => setDirection(e.target.value)}>
+              <select className={`gt-input is-big is-dir-${direction}`} value={direction} onChange={(e) => { setDirection(e.target.value); setPhotos(["", ""]); }}>
                 <option value="in">⬇️ Asset Inward</option>
                 <option value="out">⬆️ Asset Outward</option>
               </select>
@@ -732,8 +734,10 @@ function Assets({ api, today, onDone, onBack }) {
           <label>Notes<input className="gt-input" value={form.notes} onChange={set("notes")} placeholder="Damage, missing parts, anything to note" /></label>
         </div>
         <div className="gt-confirm">
+          {inward ? <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos([p, ""])} label="Invoice / DC photo *" key={`cam-inv-${asset}`} /> : <>
           <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos((list) => [p, list[1]])} label={`${ASSET_NAME[asset]} photo *`} key={`cam-${asset}`} />
           {photos[0] && <Camera facing="environment" photo={photos[1]} onPhoto={(p) => setPhotos((list) => [list[0], p])} label={machine ? "Serial label / DC photo (optional)" : "Second photo (optional)"} key={`cam2-${asset}`} />}
+          </>}
           {error && <div className="gt-error">{error}</div>}
           <button type="button" className={`gt-btn is-big ${inward ? "is-in" : "is-out"}`} disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : `✅ Done · Save ${inward ? "inward" : "outward"}`}</button>
           {!ok && <p className="gt-hint">Needed: {need.join(", ")}.</p>}

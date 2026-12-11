@@ -326,7 +326,7 @@ export default function GateRegister({ token }) {
           ["Vehicle", (s) => s.vehicle || ""],
           ["Handled by", (s) => s.staff || ""],
           ["Notes", (s) => s.notes || "", null, { wrap: 1 }],
-          ["Photos", () => "", (s) => ((s.photos || []).length ? <div className="gr-marks">{s.photos.map((ph, n) => <Thumb key={n} src={ph} onOpen={setPhoto} label={n ? "Invoice / DC" : "Goods"} />)}</div> : "")],
+          ["Photos", () => "", (s) => ((s.photos || []).length ? <div className="gr-marks">{s.photos.map((ph, n) => <Thumb key={n} src={ph} onOpen={setPhoto} label={n || s.direction === "in" ? "Invoice / DC" : "Goods"} />)}</div> : "")],
         ]}
         rows={stock}
         total={(() => { const lead = tab === "returns" ? 5 : 4; const t = Array(lead).fill(""); t[lead - 1] = `In ${stockTotals("in").cases} · Out ${stockTotals("out").cases} cases`; return [...t, num(stock.reduce((x, s) => x + (s.cases || 0), 0)), money(stock.reduce((x, s) => x + Number(s.amount || 0), 0))]; })()}
@@ -350,7 +350,7 @@ export default function GateRegister({ token }) {
           ["Mobile", (m) => m.person_phone || ""],
           ["Handled by", (m) => m.staff || ""],
           ["Notes", (m) => m.notes || "", null, { wrap: 1 }],
-          ["Photos", () => "", (m) => ((m.photos || []).length ? <div className="gr-marks">{m.photos.map((ph, n) => <Thumb key={n} src={ph} onOpen={setPhoto} label="Asset" />)}</div> : "")],
+          ["Photos", () => "", (m) => ((m.photos || []).length ? <div className="gr-marks">{m.photos.map((ph, n) => <Thumb key={n} src={ph} onOpen={setPhoto} label={m.direction === "in" ? "Invoice / DC" : "Asset"} />)}</div> : "")],
         ]}
         rows={machines} empty="No assets in these dates." />}
 
