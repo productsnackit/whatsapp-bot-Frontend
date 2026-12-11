@@ -35,11 +35,11 @@ function daysOf(marks, today) {
     // Employees by their id; helpers and security together per day (no names, the selfies show who).
     const who = m.staff_id ? `s${m.staff_id}` : `role:${m.role}`;
     const key = `${m.day}|${who}`;
-    if (!map.has(key)) map.set(key, { key, who, day: m.day, staff_id: m.staff_id, role: m.role, name: m.role ? `${ROLE_LABEL[m.role] || m.role} (by selfie)` : m.name, marks: [] });
+    if (!map.has(key)) map.set(key, { key, who, day: m.day, staff_id: m.staff_id, role: m.role, name: m.staff_id ? m.name : `${ROLE_LABEL[m.role] || m.role} (by selfie)`, marks: [] });
     map.get(key).marks.push(m);
   }
   return [...map.values()].map((d) => {
-    if (d.role) {
+    if (!d.staff_id) {
       const ins = d.marks.filter((m) => m.kind === "in");
       const outs = d.marks.filter((m) => m.kind === "out");
       return { ...d, crew: true, ms: 0, inside: false, noOut: false, firstIn: ins[0]?.at, lastOut: outs[outs.length - 1]?.at, ins: ins.length, outs: outs.length };
@@ -180,14 +180,16 @@ export default function GateRegister({ token }) {
     const vis = data.visitors.filter((v) => inRange(v.in_at));
     const goods = (cat, dir, sub) => data.stock.filter((x) => (x.category || "stock") === cat && x.direction === dir && (!sub || x.sub === sub));
     const g = (list) => [list.length, list.reduce((t, x) => t + (x.cases || 0), 0), list.reduce((t, x) => t + Number(x.amount || 0), 0)];
-    const emp = days.filter((d) => !d.crew);
+    const emp = days.filter((d) => !d.crew && d.role !== "ops");
+    const opsDays = days.filter((d) => !d.crew && d.role === "ops");
     const ASSETS = { machine: "Machine", device: "Device", sim: "SIM", part: "Machine part", other: "Other" };
     return [
       ["Attendance", "Employee days present", emp.length, "", ""],
       ["Attendance", "Employee hours (total)", Math.round(emp.reduce((t, d) => t + d.ms, 0) / 36e5), "", ""],
       ["Attendance", "Helpers IN", data.marks.filter((m) => m.role === "helper" && m.kind === "in").length, "", ""],
       ["Attendance", "Security IN", data.marks.filter((m) => m.role === "security" && m.kind === "in").length, "", ""],
-      ["Attendance", "Office - Ops (refillers) IN", data.marks.filter((m) => m.role === "ops" && m.kind === "in").length, "", ""],
+      ["Attendance", "Office - Ops days present", opsDays.length, "", ""],
+      ["Attendance", "Office - Ops hours (total)", Math.round(opsDays.reduce((t, d) => t + d.ms, 0) / 36e5), "", ""],
       ...Object.entries(KIND_LABEL).map(([k, l]) => ["Visitors", l, vis.filter((v) => (v.kind || "visitor") === k).length, "", ""]),
       ["Visitors", "Still inside now", inside.length, "", ""],
       ["Stock", "Inward", ...g(goods("stock", "in"))],
@@ -204,7 +206,7 @@ export default function GateRegister({ token }) {
   const addStaff = async (e) => {
     e.preventDefault();
     if (!newStaff.name.trim()) return;
-    try { await API.post("/gate/staff", newStaff, { headers }); setNewStaff({ name: "", role: "", phone: "" }); load(); } catch (err) { setError(err.response?.data?.error || "Could not add"); }
+    try { await API.post("/gate/staff", newStaff, { headers }); setNewStaff({ name: "", role: "", phone: "", team: newStaff.team }); load(); } catch (err) { setError(err.response?.data?.error || "Could not add"); }
   };
   const editStaff = async (s, changes) => {
     try { await API.patch(`/gate/staff/${s.id}`, changes, { headers }); load(); } catch (err) { setError(err.response?.data?.error || "Could not save"); }
@@ -274,11 +276,11 @@ export default function GateRegister({ token }) {
         rows={summaryRows} />}
 
       {tab === "attendance" && <>
-        <Sheet title="Attendance · day by day" note="employees with hours; helpers, security and Office - Ops by selfie"
+        <Sheet title="Attendance · day by day" note="employees and Office - Ops with hours; helpers and security by selfie"
           cols={[
             ["Date", (d) => d.day, (d) => dayLabel(d.day)],
             ["Name", (d) => d.name, (d) => <b>{d.name}</b>],
-            ["Type", (d) => (d.crew ? ROLE_LABEL[d.role] : "Employee")],
+            ["Type", (d) => (d.crew || d.role === "ops" ? ROLE_LABEL[d.role] : "Employee")],
             ["Department", (d) => (d.staff_id ? deptOf.get(d.staff_id) || "" : "")],
             ["First IN", (d) => d.firstIn || "", (d) => (d.firstIn ? time(d.firstIn) : "")],
             ["Last OUT", (d) => d.lastOut || "", (d) => (d.inside ? <span className="gr-pill is-in">Inside</span> : d.noOut ? <span className="gr-pill is-warn">No OUT</span> : d.lastOut ? time(d.lastOut) : "")],
@@ -357,12 +359,16 @@ export default function GateRegister({ token }) {
 
       {tab === "staff" && <div className="gr-card">
         <h3>Staff list <small>these names show on the tablet for attendance</small></h3>
-        <p className="gr-hint">All employees from <b>Employees &amp; access</b> are here by themselves; a new employee appears within a minute, and name / department / phone follow that page. Add others here who mark attendance but don't use the dashboard (security, loaders, drivers).</p>
+        <p className="gr-hint">All employees from <b>Employees &amp; access</b> are here by themselves; a new employee appears within a minute, and name / department / phone follow that page. Add others here who mark attendance but don't use the dashboard (security, loaders, drivers). <b>Office - Ops</b> people (refillers) find their name under the Office - Ops card on the tablet and take a selfie.</p>
         <form className="gr-add" onSubmit={addStaff}>
           <input placeholder="Name *" value={newStaff.name} onChange={(e) => setNewStaff((s) => ({ ...s, name: e.target.value }))} />
           <input placeholder="Role / department" value={newStaff.role} onChange={(e) => setNewStaff((s) => ({ ...s, role: e.target.value }))} />
           <input placeholder="Phone" inputMode="numeric" value={newStaff.phone} onChange={(e) => setNewStaff((s) => ({ ...s, phone: e.target.value }))} />
-          <button type="submit" disabled={!newStaff.name.trim()}>+ Add other staff</button>
+          <select value={newStaff.team || ""} onChange={(e) => setNewStaff((s) => ({ ...s, team: e.target.value }))} title="Office - Ops people find their name under the Office - Ops card (with a selfie)">
+            <option value="">Other staff</option>
+            <option value="ops">🚚 Office - Ops</option>
+          </select>
+          <button type="submit" disabled={!newStaff.name.trim()}>+ Add</button>
         </form>
         {!data.staff.length ? <p className="gr-empty">No staff yet. Add the people who should mark attendance on the tablet.</p> : (
           <div className="gr-table-wrap"><table className="gr-table">
@@ -370,7 +376,7 @@ export default function GateRegister({ token }) {
             <tbody>{data.staff.map((s) => (
               <tr key={s.id} className={s.active ? "" : "is-off"}>
                 <td><b>{s.name}</b></td><td>{s.role || "—"}</td><td>{s.phone || "—"}</td>
-                <td>{s.employee ? <span className="gr-pill is-kind-visitor">Employees</span> : <span className="gr-pill is-kind-vendor">Added here</span>}</td>
+                <td>{s.employee ? <span className="gr-pill is-kind-visitor">Employees</span> : s.team === "ops" ? <span className="gr-pill is-kind-delivery">🚚 Office - Ops</span> : <span className="gr-pill is-kind-vendor">Added here</span>}</td>
                 <td>{s.last?.kind === "in" ? <span className="gr-pill is-in">IN since {time(s.last.at)}</span> : s.last?.kind === "out" ? <span className="gr-pill is-out">OUT at {time(s.last.at)}</span> : "—"}</td>
                 <td className="gr-actions">
                   {!s.employee && <button type="button" onClick={() => { const name = window.prompt("Name", s.name); if (name === null) return; const role = window.prompt("Role / department", s.role || ""); if (role === null) return; const phone = window.prompt("Phone", s.phone || ""); if (phone === null) return; editStaff(s, { name, role, phone }); }}>Edit</button>}
