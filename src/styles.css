@@ -6846,6 +6846,7 @@ select.gt-input option { background: #141416; color: #f6f1e3; }
 .gt-mark { border-radius: 12px; padding: 12px 16px; font-weight: 700; font-size: 16px; }
 .gt-mark.is-in { background: rgba(52, 199, 89, 0.12); color: #6be38a; border: 1px solid rgba(52, 199, 89, 0.35); }
 .gt-mark.is-out { background: rgba(255, 149, 0, 0.12); color: #ffb648; border: 1px solid rgba(255, 149, 0, 0.35); }
+.gt-mark.is-done { background: rgba(140, 150, 255, 0.1); color: #c7cbff; border: 1px solid rgba(140, 150, 255, 0.35); font-weight: 600; line-height: 1.4; }
 .gt-known { color: #6be38a; font-weight: 600; font-size: 13px; }
 @media (max-width: 900px) { .gt-home { min-height: 0; } }
 .gr-totals { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }

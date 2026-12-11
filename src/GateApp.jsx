@@ -424,7 +424,10 @@ function Attendance({ api, today, onDone, onBack }) {
   const opsTeam = byName(today?.staff).filter((p) => p.team === "ops");
   const ops = crew === "ops"; // Office - Ops: their name from the ops list, then a selfie
   const next = person?.last?.kind === "in" ? "out" : "in";
-  const ok = ops ? Boolean(person) && Boolean(photo) : crew ? crewKind && photo : Boolean(person);
+  // Checked OUT already today → done for the day (IN again only after midnight).
+  const dayOver = person?.last?.kind === "out";
+  const dayOverText = dayOver ? `You already checked OUT today at ${time(person.last.at)}. You can check IN again tomorrow.` : "";
+  const ok = ops ? Boolean(person) && Boolean(photo) && !dayOver : crew ? crewKind && photo : Boolean(person) && !dayOver;
   const reset = () => { setCrew(""); setCrewKind(""); setPerson(null); setPhoto(""); setError(""); };
   const crewLabel = CREW.find(([k]) => k === crew)?.[2] || "";
 
@@ -444,7 +447,7 @@ function Attendance({ api, today, onDone, onBack }) {
 
   const doneButton = (
     <button type="button" className={`gt-btn is-big ${(crew && !ops ? crewKind : next) === "out" ? "is-out" : "is-in"}`} disabled={!ok || busy} onClick={save}>
-      {busy ? "Saving…" : ops ? (!person ? "Find your name" : !photo ? "Take your selfie" : next === "in" ? "✅ Done · Check IN" : "👋 Done · Check OUT") : crew ? (!crewKind ? "Tap IN or OUT" : !photo ? "Take your selfie" : crewKind === "in" ? "✅ Done · Check IN" : "👋 Done · Check OUT") : !person ? "Find your name" : next === "in" ? "✅ Done · Check IN" : "👋 Done · Check OUT"}
+      {busy ? "Saving…" : (!crew || ops) && dayOver ? "🌙 Done for today" : ops ? (!person ? "Find your name" : !photo ? "Take your selfie" : next === "in" ? "✅ Done · Check IN" : "👋 Done · Check OUT") : crew ? (!crewKind ? "Tap IN or OUT" : !photo ? "Take your selfie" : crewKind === "in" ? "✅ Done · Check IN" : "👋 Done · Check OUT") : !person ? "Find your name" : next === "in" ? "✅ Done · Check IN" : "👋 Done · Check OUT"}
     </button>
   );
 
@@ -459,7 +462,8 @@ function Attendance({ api, today, onDone, onBack }) {
               <div className="gt-step"><span>1</span>Find your name</div>
               {!opsTeam.length ? <p className="gt-empty">No Office - Ops names yet. Add them on the dashboard (Gate Register → Staff).</p>
                 : <NamePicker people={opsTeam} value={person} onChange={(p) => { setPerson(p); setError(""); }} placeholder="🔍 Type the first 3 letters of your name" />}
-              {person && <p className="gt-hint">This will mark you <b>{next === "in" ? "IN" : "OUT"}</b>{person.last?.kind === "in" ? ` (IN since ${time(person.last.at)})` : ""}.</p>}
+              {person && dayOver && <div className="gt-mark is-done">🌙 {dayOverText}</div>}
+              {person && !dayOver && <p className="gt-hint">This will mark you <b>{next === "in" ? "IN" : "OUT"}</b>{person.last?.kind === "in" ? ` (IN since ${time(person.last.at)})` : ""}.</p>}
             </> : <>
             <div className="gt-step"><span>1</span>Coming in or going out?</div>
             <div className="gt-inout">
@@ -487,7 +491,7 @@ function Attendance({ api, today, onDone, onBack }) {
           {!staff.length ? <p className="gt-empty">No employees yet.</p> : (
             <NamePicker people={staff} value={person} onChange={(p) => { setPerson(p); setError(""); }} placeholder="🔍 Type the first 3 letters of your name" />
           )}
-          {person && <div className={`gt-mark is-${next}`}>{next === "in" ? "You will be checked IN" : "You will be checked OUT"}</div>}
+          {person && (dayOver ? <div className="gt-mark is-done">🌙 {dayOverText}</div> : <div className={`gt-mark is-${next}`}>{next === "in" ? "You will be checked IN" : "You will be checked OUT"}</div>)}
           {error && <div className="gt-error">{error}</div>}
           {person && doneButton}
         </div>
