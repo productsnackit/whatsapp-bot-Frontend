@@ -1,6 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { findCorners, scanDocument } from "./docScan.js";
+import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import "./styles.css";
 
@@ -37,90 +35,22 @@ function toJpeg(source, width, height, mirror = false) {
   return canvas.toDataURL("image/jpeg", 0.72);
 }
 
-/* Invoice / DC scanner: after the photo, the page's four corners are found (drag them to fix),
-   then the page is straightened and cleaned like a scanned copy. */
-function ScanEditor({ raw, onUse, onPlain, onRetake }) {
-  const svg = useRef(null);
-  const [corners, setCorners] = useState(() => findCorners(raw));
-  const [drag, setDrag] = useState(-1);
-  const [mode, setMode] = useState("bw");
-  const [result, setResult] = useState("");
-  const [busy, setBusy] = useState(false);
-  const src = useMemo(() => raw.toDataURL("image/jpeg", 0.85), [raw]);
-  const W = raw.width; const H = raw.height; const r = Math.max(W, H) / 34;
-
-  const make = (m) => {
-    setBusy(true); setMode(m);
-    setTimeout(() => {
-      try { setResult(scanDocument(raw, corners, m).toDataURL("image/jpeg", 0.82)); } catch { setResult(""); }
-      setBusy(false);
-    }, 30);
-  };
-  const point = (e) => {
-    const pt = svg.current.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-    const p = pt.matrixTransform(svg.current.getScreenCTM().inverse());
-    return [Math.min(W, Math.max(0, p.x)), Math.min(H, Math.max(0, p.y))];
-  };
-  const down = (i) => (e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); setDrag(i); };
-  const move = (e) => { if (drag < 0) return; const p = point(e); setCorners((c) => c.map((q, i) => (i === drag ? p : q))); };
-  const up = () => setDrag(-1);
-
-  return createPortal(
-    <div className="gt-shell gt-scan">
-      <div className="gt-scan-panel">
-        {!result ? <>
-          <h3>📄 Fit the corners to the page</h3>
-          <p className="gt-hint">Drag the 4 gold dots onto the corners of the invoice / DC, then tap <b>Scan</b>.</p>
-          <div className="gt-scan-stage">
-            <svg ref={svg} viewBox={`0 0 ${W} ${H}`} onPointerMove={move} onPointerUp={up} onPointerCancel={up} style={{ touchAction: "none" }}>
-              <image href={src} x="0" y="0" width={W} height={H} />
-              <path d={`M0 0H${W}V${H}H0Z M${corners.map((c) => c.join(" ")).join(" L")}Z`} fill="rgba(0,0,0,0.45)" fillRule="evenodd" />
-              <polygon points={corners.map((c) => c.join(",")).join(" ")} fill="none" stroke="#f2c94c" strokeWidth={r / 4} />
-              {corners.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={drag === i ? r * 1.3 : r} fill="rgba(242,201,76,0.35)" stroke="#f2c94c" strokeWidth={r / 4} onPointerDown={down(i)} style={{ cursor: "grab" }} />)}
-            </svg>
-          </div>
-          <div className="gt-scan-actions">
-            <button type="button" className="gt-btn is-ghost" onClick={onRetake}>↺ Retake</button>
-            <button type="button" className="gt-btn is-ghost" onClick={onPlain}>Keep as normal photo</button>
-            <button type="button" className="gt-btn is-gold" onClick={() => make(mode)} disabled={busy}>{busy ? "Scanning…" : "✨ Scan"}</button>
-          </div>
-        </> : <>
-          <div className="gt-scan-top"><h3>📄 Scanned copy</h3>
-          <div className="gt-scan-mode">
-            <button type="button" className={mode === "bw" ? "is-on" : ""} onClick={() => make("bw")} disabled={busy}>⚫ Black &amp; white</button>
-            <button type="button" className={mode === "colour" ? "is-on" : ""} onClick={() => make("colour")} disabled={busy}>🎨 Colour</button>
-          </div></div>
-          <div className="gt-scan-result">{busy ? <span className="gt-hint">Scanning…</span> : <img src={result} alt="Scanned invoice" />}</div>
-          <div className="gt-scan-actions">
-            <button type="button" className="gt-btn is-ghost" onClick={() => setResult("")}>✏️ Adjust corners</button>
-            <button type="button" className="gt-btn is-ghost" onClick={onRetake}>↺ Retake</button>
-            <button type="button" className="gt-btn is-gold" onClick={() => onUse(result)} disabled={busy || !result}>✅ Use this</button>
-          </div>
-        </>}
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
 // The camera: live picture, Take photo, Retake. Falls back to the tablet's own camera app.
-// scan: for invoices / DCs — the photo goes through the document scanner.
-function Camera({ facing: startFacing = "user", photo, onPhoto, label = "Photo", scan = false }) {
+function Camera({ facing: startFacing = "user", photo, onPhoto, label = "Photo" }) {
   const video = useRef(null);
   const stream = useRef(null);
   const fileInput = useRef(null);
   const [facing, setFacing] = useState(startFacing);
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
-  const [raw, setRaw] = useState(null); // scan: the full-size photo waiting in the scanner
 
   useEffect(() => {
-    if (photo || raw) return undefined;
+    if (photo) return undefined;
     let stopped = false;
     setReady(false);
     setError("");
     if (!navigator.mediaDevices?.getUserMedia) { setError("This browser can't open the camera here."); return undefined; }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: scan ? 1920 : 1280 }, height: { ideal: scan ? 1440 : 960 } }, audio: false })
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false })
       .then((s) => {
         if (stopped) { s.getTracks().forEach((t) => t.stop()); return; }
         stream.current = s;
@@ -128,34 +58,24 @@ function Camera({ facing: startFacing = "user", photo, onPhoto, label = "Photo",
       })
       .catch(() => setError("Camera not allowed. Allow the camera for this site, or use the button below."));
     return () => { stopped = true; stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; };
-  }, [facing, photo, raw, scan]);
+  }, [facing, photo]);
 
-  // Scan: keep the photo at full size (sharper text), at most 2400 px.
-  const toCanvas = (source, w, h) => {
-    const k = Math.min(1, 2400 / Math.max(w, h));
-    const c = document.createElement("canvas");
-    c.width = Math.round(w * k); c.height = Math.round(h * k);
-    c.getContext("2d", { willReadFrequently: true }).drawImage(source, 0, 0, c.width, c.height);
-    return c;
-  };
   const take = () => {
     const v = video.current;
     if (!v || !v.videoWidth) return;
-    if (scan) { setRaw(toCanvas(v, v.videoWidth, v.videoHeight)); return; }
     onPhoto(toJpeg(v, v.videoWidth, v.videoHeight, facing === "user"));
   };
   const fromFile = (file) => {
     if (!file) return;
     const img = new Image();
-    img.onload = () => { if (scan) setRaw(toCanvas(img, img.naturalWidth, img.naturalHeight)); else onPhoto(toJpeg(img, img.naturalWidth, img.naturalHeight)); URL.revokeObjectURL(img.src); };
+    img.onload = () => { onPhoto(toJpeg(img, img.naturalWidth, img.naturalHeight)); URL.revokeObjectURL(img.src); };
     img.src = URL.createObjectURL(file);
   };
 
   return (
     <div className="gt-cam">
-      {raw && <ScanEditor raw={raw} onUse={(img) => { setRaw(null); onPhoto(img); }} onPlain={() => { const c = raw; setRaw(null); onPhoto(toJpeg(c, c.width, c.height)); }} onRetake={() => setRaw(null)} />}
-      <div className="gt-cam-label">{label}{scan && !photo && <small className="gt-cam-tip"> · lay it flat on a dark surface, fill the frame</small>}</div>
-      <div className={`gt-cam-box${facing === "user" && !photo && !scan ? " is-mirror" : ""}${scan && photo ? " is-doc" : ""}`}>
+      <div className="gt-cam-label">{label}</div>
+      <div className={`gt-cam-box${facing === "user" && !photo ? " is-mirror" : ""}`}>
         {photo ? <img src={photo} alt={label} /> : <video ref={video} playsInline muted onLoadedData={() => setReady(true)} />}
         {!photo && error && <div className="gt-cam-error">{error}</div>}
       </div>
@@ -768,9 +688,9 @@ function Goods({ api, today, category, onDone, onBack }) {
           <label>Notes<input className="gt-input" value={form.notes} onChange={set("notes")} placeholder="Damage, shortage, anything to note" /></label>
         </div>
         <div className="gt-confirm">
-          {inward ? <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos([p, ""])} label="Invoice / DC photo *" key="cam-inv" scan /> : <>
+          {inward ? <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos([p, ""])} label="Invoice / DC photo *" key="cam-inv" /> : <>
           <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos((list) => [p, list[1]])} label="Goods photo *" key="cam-goods" />
-          {photos[0] && <Camera facing="environment" photo={photos[1]} onPhoto={(p) => setPhotos((list) => [list[0], p])} label="Invoice / DC photo (optional)" scan />}
+          {photos[0] && <Camera facing="environment" photo={photos[1]} onPhoto={(p) => setPhotos((list) => [list[0], p])} label="Invoice / DC photo (optional)" />}
           </>}
           {error && <div className="gt-error">{error}</div>}
           <button type="button" className={`gt-btn is-big ${inward ? "is-in" : "is-out"}`} disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : `✅ Done · Save ${inward ? "inward" : "outward"}`}</button>
@@ -899,7 +819,7 @@ function Assets({ api, today, onDone, onBack }) {
           <label>Notes<input className="gt-input" value={form.notes} onChange={set("notes")} placeholder="Damage, missing parts, anything to note" /></label>
         </div>
         <div className="gt-confirm">
-          {inward ? <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos([p, ""])} label="Invoice / DC photo *" key={`cam-inv-${asset}`} scan /> : <>
+          {inward ? <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos([p, ""])} label="Invoice / DC photo *" key={`cam-inv-${asset}`} /> : <>
           <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos((list) => [p, list[1]])} label={`${ASSET_NAME[asset]} photo *`} key={`cam-${asset}`} />
           {photos[0] && <Camera facing="environment" photo={photos[1]} onPhoto={(p) => setPhotos((list) => [list[0], p])} label={machine ? "Serial label / DC photo (optional)" : "Second photo (optional)"} key={`cam2-${asset}`} />}
           </>}
