@@ -6764,6 +6764,8 @@ html.theme-barbie .lc-head, html.theme-barbie .lc-avatar, html.theme-barbie .lt-
 .gt-done h2 { margin: 6px 0 0; font-size: 38px; font-weight: 800; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .gt-done p { margin: 0; font-size: 20px; color: var(--ivory); }
 .gt-done small { color: var(--muted); font-size: 14px; margin-top: 10px; }
+.gt-quote { margin: 14px 0 0; max-width: 640px; padding: 16px 26px; border-left: 3px solid var(--gold); border-radius: 12px; background: rgba(242, 201, 76, 0.07); font-size: 22px; line-height: 1.45; font-style: italic; color: var(--ivory); animation: gtQuoteIn 0.6s 0.25s ease-out both; }
+@keyframes gtQuoteIn { from { opacity: 0; transform: translateY(8px); } }
 @media (max-width: 900px) {
   .gt-home { grid-template-columns: 1fr; }
   .gt-tile { min-height: 180px; }

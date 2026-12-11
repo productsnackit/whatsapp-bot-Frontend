@@ -328,6 +328,91 @@ const byName = (list) => [...(list || [])].sort((x, y) => x.name.localeCompare(y
 /* ---------- Attendance: Helper / Security (IN or OUT + selfie) or an employee (name only) ---------- */
 const CREW = [["helper", "🧰", "Helper"], ["security", "🛡️", "Security"]];
 
+/* A line for each employee as they check IN or OUT. The tablet walks through the list in a
+   shuffled order, so the next person always gets a different one and nobody sees the same
+   line again until the whole list has gone round. */
+const QUOTES = {
+  in: [
+    "Small steps every day add up to big things.",
+    "Today is a fresh start. Make it count.",
+    "Great work begins with showing up. You're here!",
+    "Every machine we fill makes someone's day a little better.",
+    "Do one thing today that makes you proud.",
+    "Teamwork makes the dream work. Let's go!",
+    "Your energy sets the tone for the whole team.",
+    "Progress, not perfection.",
+    "Be the reason someone smiles today.",
+    "Good things happen to those who hustle.",
+    "Start strong, finish stronger.",
+    "Focus on the step in front of you, not the whole staircase.",
+    "Discipline today, results tomorrow.",
+    "A positive mindset is half the work done.",
+    "Make today so good that yesterday gets jealous.",
+    "Big goals, small steps, every single day.",
+    "You bring something no one else can.",
+    "The secret of getting ahead is getting started.",
+    "Done is better than perfect. Let's get things done.",
+    "Every expert was once a beginner. Keep learning.",
+    "Stay curious, stay hungry, stay snacking.",
+    "Quality is doing it right when no one is watching.",
+    "Little by little, a little becomes a lot.",
+    "Believe you can and you're halfway there.",
+    "Work hard, stay humble, be kind.",
+    "Your best work is still ahead of you.",
+    "One good day at a time.",
+    "Hard work beats talent when talent doesn't work hard.",
+    "Make it happen. Shock everyone.",
+    "Success is the sum of small efforts, repeated daily.",
+  ],
+  out: [
+    "Great job today. Rest well, you've earned it.",
+    "Thank you for everything you did today.",
+    "Another day done, another step forward.",
+    "Go home proud. Today counted.",
+    "Rest is part of the work. See you tomorrow!",
+    "You made a difference today. Thank you!",
+    "Switch off, recharge, come back stronger.",
+    "Well done! Enjoy your evening.",
+    "Today's effort is tomorrow's success.",
+    "Be proud of how far you've come today.",
+    "Time to relax. The machines are in good hands.",
+    "Every day you show up, the team gets stronger.",
+    "Leave the work here, take the smile home.",
+    "Thanks for being part of Team Snackit.",
+    "Good work deserves a good rest.",
+    "Tomorrow is another chance to do great things.",
+    "You did your part. Now enjoy your time.",
+    "Home safe, rest easy, see you soon.",
+    "Small wins today, big wins tomorrow.",
+    "Your hard work doesn't go unnoticed. Thank you!",
+    "Recharge your batteries. You're our best snack!",
+    "Finished strong. Have a lovely evening.",
+    "Take care of yourself. You matter.",
+    "The day is done, but the good work stays.",
+    "Spend time with the people who make you smile.",
+    "Rest your mind. Great ideas come after a break.",
+    "Thank you for your patience and effort today.",
+    "Done for today. Be kind to yourself.",
+    "Today you moved us forward. See you tomorrow!",
+    "Drive safe and get home well.",
+  ],
+};
+function nextQuote(kind) {
+  const list = QUOTES[kind] || QUOTES.in;
+  const key = `gate_quotes_${kind}`;
+  let state;
+  try { state = JSON.parse(localStorage.getItem(key) || "null"); } catch { state = null; }
+  if (!state || !Array.isArray(state.order) || state.order.length !== list.length || state.at >= list.length) {
+    const order = list.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    if (state?.last != null && order[0] === state.last) [order[0], order[1]] = [order[1], order[0]];
+    state = { order, at: 0 };
+  }
+  const n = state.order[state.at];
+  try { localStorage.setItem(key, JSON.stringify({ order: state.order, at: state.at + 1, last: n })); } catch { /* private mode */ }
+  return list[n];
+}
+
 function Attendance({ api, today, onDone, onBack }) {
   const [crew, setCrew] = useState(""); // "helper" | "security" | ""
   const [crewKind, setCrewKind] = useState(""); // "in" | "out"
@@ -346,7 +431,7 @@ function Attendance({ api, today, onDone, onBack }) {
     setError("");
     try {
       const { data } = await api.post("/gate/attendance", crew ? { role: crew, kind: crewKind, photo } : { staff_id: person.id, kind: next });
-      onDone({ title: crew ? `${data.kind === "in" ? greeting() : "Goodbye"}!` : `${data.kind === "in" ? greeting() : "Goodbye"}, ${data.name.split(" ")[0]}!`, line: data.kind === "in" ? "Checked IN ✅" : "Checked OUT 👋", photo: crew ? photo : "" });
+      onDone({ title: crew ? `${data.kind === "in" ? greeting() : "Goodbye"}!` : `${data.kind === "in" ? greeting() : "Goodbye"}, ${data.name.split(" ")[0]}!`, line: data.kind === "in" ? "Checked IN ✅" : "Checked OUT 👋", photo: crew ? photo : "", quote: crew ? "" : nextQuote(data.kind) });
     } catch (err) {
       setError(err.response?.data?.error || "Could not save. Check the internet and try again.");
     } finally {
@@ -834,7 +919,7 @@ function Tablet({ tabletKey, onBadKey }) {
   // The PIN was removed from the dashboard: the tablet leaves kiosk mode.
   useEffect(() => { if (kiosk && today && !today.kiosk_pin) kioskOn(false); }, [kiosk, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // Back home a few seconds after a saved entry.
-  useEffect(() => { if (!done) return undefined; const t = setTimeout(() => { setDone(null); setScreen("home"); }, 5000); return () => clearTimeout(t); }, [done]);
+  useEffect(() => { if (!done) return undefined; const t = setTimeout(() => { setDone(null); setScreen("home"); }, done.quote ? 7000 : 5000); return () => clearTimeout(t); }, [done]);
   const finish = (info) => { setDone(info); load(); };
   const home = () => { setDone(null); setScreen("home"); load(); };
 
@@ -854,6 +939,7 @@ function Tablet({ tabletKey, onBadKey }) {
             <div className="gt-done-tick">✓</div>
             <h2>{done.title}</h2>
             <p>{done.line}</p>
+            {done.quote && <blockquote className="gt-quote">“{done.quote}”</blockquote>}
             <small>Tap anywhere to go back</small>
           </section>
         ) : screen === "home" ? <Home today={today} go={setScreen} />
