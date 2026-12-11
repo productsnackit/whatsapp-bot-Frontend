@@ -282,10 +282,9 @@ function Header({ onHome, title, awake, kiosk, onKiosk, onUnlock }) {
       <div className="gt-bar-user">
         <Network />
         <Battery />
-        {kiosk ? <button type="button" className="gt-kiosk-exit" onClick={onUnlock} aria-label="Leave kiosk mode">🔒</button> : <button type="button" className="gt-kiosk-btn" onClick={onKiosk}>🖥️ Kiosk mode</button>}
-        {!kiosk && awake === true && <span className="gt-awake" title="This screen will not go to sleep while the gate app is open">☀️ Screen stays on</span>}
-        {!kiosk && awake === false && <span className="gt-awake is-off" title="This browser can't keep the screen on. Open the app in Chrome, or set the tablet's screen timeout to Never.">🌙 Screen may sleep</span>}
-        {!kiosk && <span>🔒 Gate tablet</span>}
+        {kiosk ? <button type="button" className="gt-kiosk-exit" onClick={onUnlock} aria-label="Leave kiosk mode">🔒</button> : <button type="button" className="gt-kiosk-btn" onClick={onKiosk}>🖥️<em> Kiosk mode</em></button>}
+        {!kiosk && awake === true && <span className="gt-awake" title="This screen will not go to sleep while the gate app is open">☀️<em> Screen stays on</em></span>}
+        {!kiosk && awake === false && <span className="gt-awake is-off" title="This browser can't keep the screen on. Open the app in Chrome, or set the tablet's screen timeout to Never.">🌙<em> Screen may sleep</em></span>}
       </div>
     </header>
   );
