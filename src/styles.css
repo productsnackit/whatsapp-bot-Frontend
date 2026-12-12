@@ -6773,9 +6773,18 @@ html.theme-barbie .lc-head, html.theme-barbie .lc-avatar, html.theme-barbie .lt-
   .gt-home { grid-template-columns: 1fr; }
   .gt-tile { min-height: 180px; }
   .gt-two { grid-template-columns: 1fr; }
-  .gt-clock { display: none; }
-  .gt-bar { display: flex; }
+  /* Upright tablet: the clock stays in the middle, everything a bit smaller. */
+  .gt-bar { padding: 12px 18px; gap: 10px; }
+  .gt-brand { gap: 10px; }
+  .gt-brand .nxa-mark { width: 46px; height: 46px; }
+  .gt-brand .nxa-mark img { width: 30px !important; height: 30px !important; }
+  .gt-brand-text .nxa-snackit { font-size: 22px; }
+  .gt-brand-text small { font-size: 10px; letter-spacing: 0.22em; }
+  .gt-clock b { font-size: 24px; }
+  .gt-clock span { font-size: 11px; white-space: nowrap; }
+  .gt-bar-user { gap: 8px; }
 }
+@media (max-width: 600px) { .gt-brand-text { display: none; } .gt-clock span { display: none; } }
 @media (max-width: 600px) { .gt-bar { padding: 10px 14px; } .gt-bar-user span { display: none; } .gt-item { grid-template-columns: 1fr 70px 90px auto; } .gt-row { grid-template-columns: 1fr; } }
 
 /* ---------- Gate Register page in the dashboard (GateRegister.jsx) ---------- */
