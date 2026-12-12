@@ -11,6 +11,11 @@ const typing = () => {
   return Boolean(element && (["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName) || element.isContentEditable));
 };
 
+// A page can ask to wait (the gate tablet waits until it is back on its home screen).
+const waitForNow = () => typing() || Boolean(window.__holdReload?.());
+// Reloads without the browser's "Reload site?" question (the gate kiosk asks it otherwise).
+const reloadNow = () => { window.__allowLeave = true; window.location.reload(); };
+
 let shown = false;
 function showBar() {
   if (shown) return;
@@ -19,7 +24,7 @@ function showBar() {
   bar.type = "button";
   bar.textContent = "✨ A new version is ready · Tap to update";
   bar.setAttribute("style", "position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483647;padding:11px 18px;border:0;border-radius:999px;background:#070a10;color:#fff;font:700 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.35);cursor:pointer;max-width:calc(100% - 24px)");
-  bar.onclick = () => window.location.reload();
+  bar.onclick = reloadNow;
   document.body.appendChild(bar);
 }
 
@@ -34,8 +39,9 @@ export function startAutoUpdate() {
       const response = await fetch(`/?v=${Date.now()}`, { cache: "no-store" });
       const live = SCRIPT.exec(await response.text())?.[0];
       if (live && live !== current) {
-        if (typing()) showBar();
-        else window.location.reload();
+        if (!waitForNow()) reloadNow();
+        else if (!window.__holdReload) showBar(); // the gate tablet just tries again at the next check
+        else setTimeout(check, 15000);
       }
     } catch { /* offline: try again later */ } finally {
       checking = false;
@@ -45,14 +51,14 @@ export function startAutoUpdate() {
   const comeBack = () => {
     const away = hiddenAt ? Date.now() - hiddenAt : 0;
     hiddenAt = 0;
-    if (isPhone() && away > 30000) window.location.reload(); // always fresh on phones
+    if (isPhone() && away > 30000 && !waitForNow()) reloadNow(); // always fresh on phones
     else check();
   };
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") hiddenAt = Date.now();
     else comeBack();
   });
-  window.addEventListener("pageshow", (event) => { if (event.persisted) window.location.reload(); }); // restored from the back/forward cache
+  window.addEventListener("pageshow", (event) => { if (event.persisted) reloadNow(); }); // restored from the back/forward cache
   setInterval(() => { if (document.visibilityState === "visible") check(); }, 2 * 60000);
   setTimeout(check, 10000);
 }

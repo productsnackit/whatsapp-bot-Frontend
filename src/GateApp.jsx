@@ -181,7 +181,7 @@ function useKioskGuards(on) {
     const onFull = () => setLostFull(canFull() && !fullEl());
     const noMenu = (e) => e.preventDefault();
     const stay = () => window.history.pushState(null, "", window.location.href);
-    const noLeave = (e) => { e.preventDefault(); e.returnValue = ""; };
+    const noLeave = (e) => { if (window.__allowLeave) return; e.preventDefault(); e.returnValue = ""; }; // our own updates may reload
     const noKeys = (e) => { if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && ["r", "w", "t", "n", "l"].includes(e.key.toLowerCase()))) e.preventDefault(); };
     stay();
     onFull();
@@ -964,7 +964,29 @@ function Tablet({ tabletKey, onBadKey }) {
       else setError("No connection to the server. Retrying…");
     }
   }, [api, onBadKey]);
-  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 60000); return () => clearInterval(t); }, [load]);
+  // Always live: fresh data every 5 seconds. At night (12–7 am) the database is let sleep: every
+  // 15 minutes, unless someone touched the tablet in the last 10 minutes.
+  useEffect(() => {
+    load();
+    let touched = Date.now();
+    const touch = () => { touched = Date.now(); };
+    window.addEventListener("pointerdown", touch);
+    let last = Date.now();
+    const t = setInterval(() => {
+      if (document.hidden) return;
+      const hour = Number(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", hourCycle: "h23" }));
+      const night = hour < 7 && Date.now() - touched > 10 * 60000;
+      if (Date.now() - last < (night ? 15 * 60000 : 4500)) return;
+      last = Date.now();
+      load();
+    }, 5000);
+    return () => { clearInterval(t); window.removeEventListener("pointerdown", touch); };
+  }, [load]);
+  // A new version of the app loads only on the home screen, never in the middle of an entry.
+  useEffect(() => {
+    window.__holdReload = () => Boolean(done) || screen !== "home" || Boolean(pinStep);
+    return () => { delete window.__holdReload; };
+  }, [done, screen, pinStep]);
   // The PIN was removed from the dashboard: the tablet leaves kiosk mode.
   useEffect(() => { if (kiosk && today && !today.kiosk_pin) kioskOn(false); }, [kiosk, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // Back home a few seconds after a saved entry.
