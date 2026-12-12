@@ -6740,6 +6740,9 @@ html.theme-barbie .lc-head, html.theme-barbie .lc-avatar, html.theme-barbie .lt-
 .gt-cam-box video, .gt-cam-box img { width: 100%; height: 100%; object-fit: cover; }
 .gt-cam-box.is-mirror video { transform: scaleX(-1); }
 .gt-cam-error { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: var(--soft); font-size: 15px; }
+.gt-cam-count { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(0,0,0,.28); color: #fff; font-size: 120px; font-weight: 800; line-height: 1; text-shadow: 0 4px 18px rgba(0,0,0,.6); animation: gtCount 1s ease-out; pointer-events: none; }
+.gt-cam-count small { font-size: 18px; font-weight: 600; letter-spacing: .02em; }
+@keyframes gtCount { from { transform: scale(1.35); opacity: .4; } to { transform: scale(1); opacity: 1; } }
 .gt-cam-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .gt-btn { border: 0; border-radius: 14px; padding: 15px 20px; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; letter-spacing: 0.02em; }
 .gt-btn:disabled { opacity: 0.45; cursor: default; }

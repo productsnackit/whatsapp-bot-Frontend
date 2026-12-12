@@ -36,6 +36,22 @@ function toJpeg(source, width, height, mirror = false) {
 }
 
 // The camera: live picture, Take photo, Retake. Falls back to the tablet's own camera app.
+/* Short beep for the photo countdown (no sound file needed). */
+let audioCtx = null;
+function beep(freq, secs) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.25, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + secs);
+    o.connect(g).connect(audioCtx.destination);
+    o.start();
+    o.stop(audioCtx.currentTime + secs);
+  } catch { /* no sound on this device */ }
+}
+
 function Camera({ facing: startFacing = "user", photo, onPhoto, label = "Photo" }) {
   const video = useRef(null);
   const stream = useRef(null);
@@ -43,6 +59,7 @@ function Camera({ facing: startFacing = "user", photo, onPhoto, label = "Photo" 
   const [facing, setFacing] = useState(startFacing);
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
+  const [count, setCount] = useState(0); // 3-2-1 countdown so a guard holding a paper doesn't need to tap
 
   useEffect(() => {
     if (photo) return undefined;
@@ -65,6 +82,20 @@ function Camera({ facing: startFacing = "user", photo, onPhoto, label = "Photo" 
     if (!v || !v.videoWidth) return;
     onPhoto(toJpeg(v, v.videoWidth, v.videoHeight, facing === "user"));
   };
+  // Countdown: tap once, hold the invoice / DC up to the camera, the photo is taken at 0.
+  useEffect(() => {
+    if (!count) return undefined;
+    beep(count === 1 ? 660 : 520, 0.12);
+    const t = setTimeout(() => {
+      if (count > 1) { setCount(count - 1); return; }
+      setCount(0);
+      beep(990, 0.25);
+      take();
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (photo || !ready) setCount(0); }, [photo, ready]);
+
   const fromFile = (file) => {
     if (!file) return;
     const img = new Image();
@@ -78,10 +109,14 @@ function Camera({ facing: startFacing = "user", photo, onPhoto, label = "Photo" 
       <div className={`gt-cam-box${facing === "user" && !photo ? " is-mirror" : ""}`}>
         {photo ? <img src={photo} alt={label} /> : <video ref={video} playsInline muted onLoadedData={() => setReady(true)} />}
         {!photo && error && <div className="gt-cam-error">{error}</div>}
+        {!photo && count > 0 && <div className="gt-cam-count" key={count}>{count}<small>Hold it steady</small></div>}
       </div>
       <div className="gt-cam-actions">
         {photo ? <button type="button" className="gt-btn is-ghost" onClick={() => onPhoto("")}>↺ Retake</button> : <>
           <button type="button" className="gt-btn is-gold" onClick={take} disabled={!ready}>📸 Take photo</button>
+          {count > 0
+            ? <button type="button" className="gt-btn is-ghost" onClick={() => setCount(0)}>✕ Stop</button>
+            : <button type="button" className="gt-btn is-ghost" onClick={() => setCount(3)} disabled={!ready} title="Take the photo after 3 seconds">⏱ 3 sec</button>}
           <button type="button" className="gt-btn is-ghost" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))} title="Switch camera">🔄</button>
         </>}
         {!photo && error && <button type="button" className="gt-btn is-ghost" onClick={() => fileInput.current?.click()}>Open camera</button>}
