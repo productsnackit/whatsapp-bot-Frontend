@@ -173,7 +173,7 @@ export default function GateRegister({ token }) {
   const goodsOf = (category) => data.stock.filter((s) => (s.category || "stock") === category && (stockDir === "all" || s.direction === stockDir) && (!q || `${s.party} ${s.driver || ""} ${s.driver_phone || ""} ${s.vehicle || ""} ${s.doc_no || ""} ${(s.items || []).map((i) => i.item).join(" ")}`.toLowerCase().includes(q)));
   const stock = goodsOf(tab === "returns" ? "return" : "stock");
   const machines = data.machines.filter((m) => (stockDir === "all" || m.direction === stockDir) && (!q || `${m.serial || ""} ${m.device_name || ""} ${m.vendor_device_id || ""} ${m.vendor || ""} ${m.company || ""} ${m.sim_number || ""} ${m.person || ""}`.toLowerCase().includes(q)));
-  const inside = data.visitors.filter((v) => !v.out_at);
+  const inside = data.visitors.filter((v) => !v.out_at && dayOf(v.in_at) === today); // resets at midnight
   const deptOf = useMemo(() => new Map(data.staff.map((x) => [x.id, x.role || ""])), [data.staff]);
   const summaryRows = useMemo(() => {
     const inRange = (at) => { const d = dayOf(at); return d >= range.from && d <= range.to; };
@@ -299,7 +299,7 @@ export default function GateRegister({ token }) {
         cols={[
           ["Date", (v) => v.in_at, (v) => dateCell(v.in_at)],
           ["In", (v) => v.in_at, (v) => time(v.in_at)],
-          ["Out", (v) => v.out_at || "~", (v) => (v.out_at ? time(v.out_at) : <span className="gr-pill is-in">Inside</span>)],
+          ["Out", (v) => v.out_at || "~", (v) => (v.out_at ? time(v.out_at) : dayOf(v.in_at) === today ? <span className="gr-pill is-in">Inside</span> : <span className="gr-pill is-warn">No OUT</span>)],
           ["Minutes inside", (v) => (v.out_at ? Math.round((new Date(v.out_at) - new Date(v.in_at)) / 60000) : ""), null, { num: 1 }],
           ["Type", (v) => KIND_LABEL[v.kind || "visitor"], (v) => <span className={`gr-pill is-kind-${v.kind || "visitor"}`}>{KIND_LABEL[v.kind || "visitor"]}</span>],
           ["Name", (v) => v.name, (v) => <b>{v.name}</b>],
