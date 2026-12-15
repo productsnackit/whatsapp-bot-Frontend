@@ -541,7 +541,7 @@ const PURPOSES = {
   visitor: ["Meeting", "Interview", "Personal visit", "Other"],
   vendor: ["Supply / stock", "Payment / accounts", "Sales meeting", "Service / repair", "Other"],
   samples: ["Giving product samples", "Collecting samples", "Sample feedback", "Other"],
-  delivery: ["Courier / parcel", "Stock delivery", "Documents", "Food delivery", "Other"],
+  delivery: ["Courier / parcel", "Blinkit / Zepto / Instamart", "Food delivery", "Stock delivery", "Documents", "Other"],
 };
 
 function Visitors({ api, today, onDone, onBack, reload }) {
@@ -558,10 +558,13 @@ function Visitors({ api, today, onDone, onBack, reload }) {
   const staff = byName(today?.staff);
   const samples = form.kind === "samples";
   const delivery = form.kind === "delivery";
+  // Delivery people need no photo, except a courier / parcel (the photo is of the courier).
+  const courier = delivery && form.purpose === "Courier / parcel";
+  const noPhoto = delivery && !courier;
   const digits = form.phone.replace(/\D/g, "");
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
   const contactOk = samples ? (digits.length === 10 || (!digits && emailOk)) && (!form.email.trim() || emailOk) : digits.length === 10;
-  const ok = form.name.trim() && contactOk && form.purpose && (!samples || form.company.trim()) && (delivery || photo);
+  const ok = form.name.trim() && contactOk && form.purpose && (!samples || form.company.trim()) && (noPhoto || photo);
 
   // A returning visitor: their phone number fills in the rest.
   useEffect(() => {
@@ -579,9 +582,9 @@ function Visitors({ api, today, onDone, onBack, reload }) {
     setBusy(true);
     setError("");
     try {
-      const { data } = await api.post("/gate/visitors", { ...form, meet: hostOther ? form.meet : host?.name || "", photo: delivery ? "" : photo });
+      const { data } = await api.post("/gate/visitors", { ...form, meet: hostOther ? form.meet : host?.name || "", photo: noPhoto ? "" : photo });
       const who = VISITOR_KINDS.find(([k]) => k === data.kind)?.[1].split(" ").slice(1).join(" ") || "Visitor";
-      onDone({ title: `Welcome, ${data.name.split(" ")[0]}!`, line: `${who} checked in${data.meet ? ` · to meet ${data.meet}` : ""}`, photo: delivery ? "" : photo });
+      onDone({ title: `Welcome, ${data.name.split(" ")[0]}!`, line: `${who} checked in${data.meet ? ` · to meet ${data.meet}` : ""}`, photo: noPhoto ? "" : photo });
     } catch (err) {
       setError(err.response?.data?.error || "Could not save. Check the internet and try again.");
     } finally {
@@ -593,7 +596,7 @@ function Visitors({ api, today, onDone, onBack, reload }) {
     try { await api.post(`/gate/visitors/${v.id}/out`); reload(); } catch (err) { alert(err.response?.data?.error || "Could not check out"); }
   };
 
-  const need = ["name", samples ? "mobile or email" : "mobile number", samples && "company", "purpose", !delivery && "photo"].filter(Boolean);
+  const need = ["name", samples ? "mobile or email" : "mobile number", samples && "company", "purpose", !noPhoto && "photo"].filter(Boolean);
   return (
     <section className="gt-screen gt-rise">
       <div className="gt-screen-head">
@@ -653,7 +656,7 @@ function Visitors({ api, today, onDone, onBack, reload }) {
             <label>Vehicle no. (optional)<input className="gt-input" value={form.vehicle} onChange={set("vehicle")} placeholder="KA 01 AB 1234" /></label>
           </div>
           <div className="gt-confirm">
-            {delivery ? <div className="gt-nophoto"><span>🛵</span><b>No photo needed</b><small>for delivery people</small></div> : <Camera facing="user" photo={photo} onPhoto={setPhoto} label="Photo *" />}
+            {noPhoto ? <div className="gt-nophoto"><span>🛵</span><b>No photo needed</b><small>{form.purpose ? `for ${form.purpose.toLowerCase()}` : "for delivery people (only a courier / parcel needs one)"}</small></div> : <Camera facing="user" photo={photo} onPhoto={setPhoto} label={courier ? "Courier photo *" : "Photo *"} />}
             {error && <div className="gt-error">{error}</div>}
             <button type="button" className="gt-btn is-big is-in" disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : "✅ Done · Check in"}</button>
             {!ok && <p className="gt-hint">Needed: {need.join(", ")}.</p>}
@@ -731,7 +734,7 @@ function Goods({ api, today, category, onDone, onBack }) {
           </div>
           <div className="gt-row">
             <label>Invoice / DC no.<input className="gt-input" value={form.doc_no} onChange={set("doc_no")} placeholder="On the bill or challan" /></label>
-            <label>Vehicle no.<input className="gt-input" value={form.vehicle} onChange={set("vehicle")} placeholder="KA 01 AB 1234" /></label>
+            <label>Vehicle no. (optional)<input className="gt-input" value={form.vehicle} onChange={set("vehicle")} placeholder="KA 01 AB 1234" /></label>
           </div>
           <div className="gt-field">{inward ? "Received by" : "Sent by"}<NamePicker people={byName(today?.staff)} value={handler} onChange={setHandler} /></div>
           <label>Notes<input className="gt-input" value={form.notes} onChange={set("notes")} placeholder="Damage, shortage, anything to note" /></label>
@@ -760,7 +763,7 @@ function Assets({ api, today, onDone, onBack }) {
   const [asset, setAsset] = useState("machine");
   const inward = direction === "in";
   const machine = asset === "machine";
-  const blank = { brand: "", has_device: "", serial: "", vendor_device_id: "", vendor: "", connectivity: "", sim_number: "", device_name: "", company: "", person: "", person_phone: "", notes: "" };
+  const blank = { brand: "", has_device: "", serial: "", vendor_device_id: "", vendor: "", connectivity: "", sim_number: "", device_name: "", company: "", person: "", person_phone: "", vehicle: "", notes: "" };
   const [form, setForm] = useState(blank);
   const [handler, setHandler] = useState(null);
   const [photos, setPhotos] = useState(["", ""]);
@@ -772,7 +775,7 @@ function Assets({ api, today, onDone, onBack }) {
   const ok = (machine
     ? form.brand && form.has_device && form.serial.trim() && (!withDevice || (form.vendor && form.vendor_device_id.trim() && form.connectivity && (form.connectivity !== "sim" || form.sim_number.trim())))
     : (asset === "sim" ? form.sim_number.trim() : form.device_name.trim()) && form.person.trim())
-    && form.company.trim() && phoneOk && photos[0];
+    && form.company.trim() && phoneOk && photos[0] && (!machine || form.vehicle.trim());
   const thing = { machine: "machine", device: "device", sim: "SIM", part: "part", other: "item" }[asset];
   const ASSET_NAME = { machine: "Machine", device: "Device", sim: "SIM", part: "Machine part", other: "Item" };
 
@@ -791,7 +794,7 @@ function Assets({ api, today, onDone, onBack }) {
   };
 
   const need = machine
-    ? ["machine brand", "device yes / no", "serial number", ...(withDevice ? ["which device", "vendor device ID", `SIM or Wi-Fi${form.connectivity === "sim" ? " (and SIM number)" : ""}`] : []), "company", inward ? "invoice / DC photo" : "machine photo"]
+    ? ["machine brand", "device yes / no", "serial number", ...(withDevice ? ["which device", "vendor device ID", `SIM or Wi-Fi${form.connectivity === "sim" ? " (and SIM number)" : ""}`] : []), "company", "vehicle no.", inward ? "invoice / DC photo" : "machine photo"]
     : [{ device: "which device", sim: "SIM number", part: "which part", other: "what it is" }[asset], "location", inward ? "who is bringing it" : "who is taking it", inward ? "invoice / DC photo" : `${thing} photo`];
   return (
     <section className="gt-screen gt-rise">
@@ -846,6 +849,7 @@ function Assets({ api, today, onDone, onBack }) {
               {form.connectivity === "sim" && <label className="gt-rise">SIM number *<input className="gt-input" inputMode="numeric" value={form.sim_number} onChange={set("sim_number")} placeholder="Number printed on the SIM / mobile number" /></label>}
             </div>)}
             <label>{inward ? "Coming from which company? *" : "Going to which company? *"}<input className="gt-input" list="gt-parties" value={form.company} onChange={set("company")} placeholder="Company / client" /></label>
+            <label>Vehicle no. *<input className="gt-input" value={form.vehicle} onChange={set("vehicle")} placeholder="KA 01 AB 1234" autoComplete="off" /></label>
           </>) : (<>
             {asset === "device" && <label className="gt-rise">Which device? *
               <select className="gt-input is-big" value={form.device_name} onChange={set("device_name")}>

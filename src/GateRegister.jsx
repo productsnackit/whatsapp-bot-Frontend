@@ -349,6 +349,7 @@ export default function GateRegister({ token }) {
           ["Connection", (m) => (m.connectivity === "sim" ? "SIM" : m.connectivity === "wifi" ? "Wi-Fi" : "")],
           ["SIM number", (m) => m.sim_number || ""],
           ["Company / location", (m) => m.company || "", (m) => <b>{m.company}</b>],
+          ["Vehicle", (m) => m.vehicle || ""],
           ["Brought / taken by", (m) => m.person || ""],
           ["Mobile", (m) => m.person_phone || ""],
           ["Handled by", (m) => m.staff || ""],
