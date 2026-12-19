@@ -679,6 +679,7 @@ function Goods({ api, today, category, onDone, onBack }) {
   const [sub, setSub] = useState("");
   const inward = direction === "in";
   const needSub = category === "return" && !inward;
+  const isReturn = category === "return"; // returns: DC number needed, photos optional
   const [form, setForm] = useState({ party: "", driver: "", driver_phone: "", cases: "", amount: "", doc_no: "", vehicle: "", notes: "" });
   const [handler, setHandler] = useState(null);
   const [photos, setPhotos] = useState(["", ""]);
@@ -686,7 +687,7 @@ function Goods({ api, today, category, onDone, onBack }) {
   const [error, setError] = useState("");
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const num = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value.replace(key === "cases" ? /\D/g : /[^\d.]/g, "") }));
-  const ok = form.party.trim() && form.driver.trim() && [0, 10].includes(form.driver_phone.replace(/\D/g, "").length) && Number(form.cases) > 0 && Number(form.amount) > 0 && photos[0] && (!needSub || sub);
+  const ok = form.party.trim() && form.driver.trim() && [0, 10].includes(form.driver_phone.replace(/\D/g, "").length) && Number(form.cases) > 0 && Number(form.amount) > 0 && (isReturn ? form.doc_no.trim() : photos[0]) && (!needSub || sub);
 
   const save = async () => {
     setBusy(true);
@@ -733,20 +734,20 @@ function Goods({ api, today, category, onDone, onBack }) {
             <label>Amount value (₹) *<input className="gt-input is-num" inputMode="decimal" value={form.amount} onChange={num("amount")} placeholder="₹ as on the invoice" /></label>
           </div>
           <div className="gt-row">
-            <label>Invoice / DC no.<input className="gt-input" value={form.doc_no} onChange={set("doc_no")} placeholder="On the bill or challan" /></label>
+            <label>{isReturn ? "DC no. *" : "Invoice / DC no."}<input className="gt-input" value={form.doc_no} onChange={set("doc_no")} placeholder="On the bill or challan" /></label>
             <label>Vehicle no. (optional)<input className="gt-input" value={form.vehicle} onChange={set("vehicle")} placeholder="KA 01 AB 1234" /></label>
           </div>
           <div className="gt-field">{inward ? "Received by" : "Sent by"}<NamePicker people={byName(today?.staff)} value={handler} onChange={setHandler} /></div>
           <label>Notes<input className="gt-input" value={form.notes} onChange={set("notes")} placeholder="Damage, shortage, anything to note" /></label>
         </div>
         <div className="gt-confirm">
-          {inward ? <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos([p, ""])} label="Invoice / DC photo *" key="cam-inv" /> : <>
-          <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos((list) => [p, list[1]])} label="Goods photo *" key="cam-goods" />
+          {inward ? <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos([p, ""])} label={isReturn ? "DC photo (optional)" : "Invoice / DC photo *"} key="cam-inv" /> : <>
+          <Camera facing="environment" photo={photos[0]} onPhoto={(p) => setPhotos((list) => [p, list[1]])} label={isReturn ? "Goods photo (optional)" : "Goods photo *"} key="cam-goods" />
           {photos[0] && <Camera facing="environment" photo={photos[1]} onPhoto={(p) => setPhotos((list) => [list[0], p])} label="Invoice / DC photo (optional)" />}
           </>}
           {error && <div className="gt-error">{error}</div>}
           <button type="button" className={`gt-btn is-big ${inward ? "is-in" : "is-out"}`} disabled={!ok || busy} onClick={save}>{busy ? "Saving…" : `✅ Done · Save ${inward ? "inward" : "outward"}`}</button>
-          {!ok && <p className="gt-hint">Needed: {[needSub && "regular or expired", "distributor / company", "delivery person's name", ![0, 10].includes(form.driver_phone.replace(/\D/g, "").length) && "a full 10-digit mobile (or leave it empty)", "cases", "amount", inward ? "invoice / DC photo" : "goods photo"].filter(Boolean).join(", ")}.</p>}
+          {!ok && <p className="gt-hint">Needed: {[needSub && "regular or expired", "distributor / company", "delivery person's name", ![0, 10].includes(form.driver_phone.replace(/\D/g, "").length) && "a full 10-digit mobile (or leave it empty)", "cases", "amount", isReturn ? "DC number" : inward ? "invoice / DC photo" : "goods photo"].filter(Boolean).join(", ")}.</p>}
         </div>
       </div>
     </section>
