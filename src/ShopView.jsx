@@ -19,7 +19,23 @@ if (typeof document !== "undefined" && !document.getElementById("sv-font")) {
 const dayLabel = (value) => new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 const thumb = (url, size) => (url && url.includes("/image/upload/") ? url.replace("/image/upload/", `/image/upload/c_pad,b_white,w_${size},h_${size},q_auto,f_auto/`) : url);
 const ICONS = [[/apple|banana|orange|grape|mango|papaya|guava|pomegranate|kiwi|pear|melon|fruit|berry|pineapple|chikoo|sapota/i, "🍎"], [/milk|curd|dahi|paneer|butter|cheese|dairy/i, "🥛"], [/juice|drink|water|soda|cola|beverage|tea|coffee/i, "🧃"], [/chip|namkeen|snack|biscuit|cookie|nuts|bhujia|mixture/i, "🍪"], [/bread|bun|cake|rusk/i, "🍞"], [/chocolate|candy|sweet/i, "🍫"], [/egg/i, "🥚"], [/veg|tomato|onion|potato|carrot|cucumber/i, "🥕"]];
-const iconFor = (item) => ICONS.find(([pattern]) => pattern.test(`${item.name} ${item.category || ""}`))?.[1] || (item.segment === "fruits" ? "🍎" : "📦");
+// Each pantry category has its own icon and soft colour (shown when an item has no photo yet).
+const CATEGORY_LOOK = [
+  [/candy|chocolate/i, "🍬", "#fde7ef"], [/cereal|oats|muesli/i, "🥣", "#fdf1dc"], [/chips|snack/i, "🥔", "#fff4cc"],
+  [/coffee/i, "☕", "#efe4da"], [/dairy|milk/i, "🧈", "#fff7d6"], [/dry fruit|nuts/i, "🥜", "#f6ead8"],
+  [/fresh fruit|^fruit/i, "🍎", "#fde4e1"], [/frozen|dessert|cups|ice/i, "🍨", "#e7f0fe"], [/health drink/i, "🥤", "#e9e6fb"],
+  [/instant|meal|noodle/i, "🍜", "#ffeedd"], [/soup/i, "🍲", "#fde9dc"], [/spice/i, "🌶️", "#fde2dc"],
+  [/spread|syrup|jam/i, "🍯", "#fdf0d5"], [/sugar|jaggery|sweetener/i, "🧁", "#fbe9f3"], [/^tea/i, "🍵", "#e3f4e6"],
+  [/water|beverage/i, "💧", "#e0f2fe"],
+];
+const lookOf = (item) => (item.category ? CATEGORY_LOOK.find(([pattern]) => pattern.test(item.category)) : null);
+const iconFor = (item) => lookOf(item)?.[1] || ICONS.find(([pattern]) => pattern.test(`${item.name} ${item.category || ""}`))?.[1] || (item.segment === "fruits" ? "🍎" : "📦");
+// "Alpenliebe Gold (132g)" → ["Alpenliebe Gold", "132g"]; "Tetley Ginger Zing 50 Bags" → [.., "50 Bags"].
+const SIZE = /\s*\(?\b((?:MRP[-\s]?\d+)|(?:\d+(?:\.\d+)?\s?(?:g|kg|ml|L|ltr)|\d+\s(?:bags|units|pcs)))\)?\s*$/i;
+export const splitSize = (name) => {
+  const match = String(name || "").match(SIZE);
+  return match && match.index > 0 ? [name.slice(0, match.index).trim(), match[1]] : [name, ""];
+};
 
 // The cart for a date they already ordered for (empty if they haven't).
 function linesOf(data, id) {
@@ -38,7 +54,7 @@ export function ItemImage({ item, size = 240, className = "" }) {
   const src = thumb(item.image_url, size * 2);
   return src && !broken
     ? <img className={`sv-img ${className}`} src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
-    : <div className={`sv-img sv-img-empty ${className}`} aria-hidden="true"><span>{iconFor(item)}</span></div>;
+    : <div className={`sv-img sv-img-empty ${className}`} style={lookOf(item) ? { "--sv-tint": lookOf(item)[2] } : undefined} aria-hidden="true"><span>{iconFor(item)}</span></div>;
 }
 
 function Stepper({ item, qty, onChange, wide }) {
@@ -64,7 +80,7 @@ function Tile({ item, qty, onQty }) {
         {inCart && <span className="sv-incart">✓ {qtyText(qty)} {item.unit}</span>}
       </div>
       <div className="sv-tile-body">
-        <b className="sv-name">{item.name}</b>
+        {(() => { const [base, size] = splitSize(item.name); return <><b className="sv-name" title={item.name}>{base}</b>{size && <span className="sv-size">{size}</span>}</>; })()}
         <span className="sv-unit">{item.last_qty ? `Last time ${qtyText(item.last_qty)} ${item.last_unit || item.unit}` : `Sold per ${item.unit}`}</span>
         <div className="sv-tile-foot">
           {on
@@ -214,14 +230,14 @@ export default function ShopView({ data, onPlace, renderHeader, askName = true, 
           <div className="sv-hero-text">
             <span className="sv-hero-kicker">{hello}{firstName ? `, ${firstName}` : ""} 👋</span>
             <h1>Everything {data.company.name} needs, delivered.</h1>
-            <p>Fresh fruits, snacks and drinks for your office. Add what you need, pick a delivery day, and we take care of the rest.</p>
+            <p>Fresh fruits, snacks, drinks and pantry essentials for your office. Add what you need, pick a delivery day, and we take care of the rest.</p>
             <div className="sv-hero-chips">
               <span>🚚 Next delivery <b>{dayLabel(data.rounds[0].delivery_date)}</b></span>
               <span>🛍️ <b>{items.length}</b> items</span>
               {usual.length > 0 && <span>★ <b>{usual.length}</b> you order often</span>}
             </div>
           </div>
-          <div className="sv-hero-art" aria-hidden="true"><span>🍎</span><span>🥤</span><span>🍪</span><span>🍌</span><span>🥛</span></div>
+          <div className="sv-hero-art" aria-hidden="true"><span>🍎</span><span>☕</span><span>🍪</span><span>🍵</span><span>🥣</span></div>
         </section>
       )}
       <nav className="sv-shelves" aria-label="Categories">

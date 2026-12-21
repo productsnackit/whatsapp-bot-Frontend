@@ -178,7 +178,7 @@ export default function ClientPortal() {
         <nav className="cp-tabs-top" aria-label="Sections">{tabs.map(([key, icon, label]) => <button type="button" key={key} className={tab === key ? "is-on" : ""} onClick={() => setTab(key)}>{icon} {label}</button>)}</nav>
         {tab === "shop" && showCart && <button type="button" className="sv-cart-btn" onClick={openCart}>🛒<span>Cart</span>{count > 0 && <i>{count}</i>}</button>}
       </div>
-      {tab === "shop" && setSearch && data?.rounds.length > 0 && <div className="sv-search"><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search for fruits, snacks, drinks…" /></div>}
+      {tab === "shop" && setSearch && data?.rounds.length > 0 && <div className="sv-search"><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tea, coffee, snacks, fruits…" /></div>}
     </header>
   );
   const bottomNav = (
