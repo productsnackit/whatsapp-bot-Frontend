@@ -288,9 +288,8 @@ export default function ShopView({ data, onPlace, renderHeader, askName = true, 
           <section key={key} className="sv-section">
             <div className="sv-section-head">
               <div><h2>{title}</h2><small>{list.length} item{list.length === 1 ? "" : "s"}</small></div>
-              {browsing && list.length > 10 && <button type="button" className="sv-see-all" onClick={() => { setShelf(key); window.scrollTo({ top: 0, behavior: "smooth" }); }}>See all ›</button>}
             </div>
-            <div className="sv-grid">{(browsing ? list.slice(0, 10) : list).map(tile)}</div>
+            <div className="sv-grid">{list.map(tile)}</div>
           </section>
         ))}
         {!shown.length && <div className="sv-empty"><span className="sv-empty-icon">🔍</span><b>Nothing found</b><span>You can still add any item by name in the cart, under “Something else?”.</span></div>}
