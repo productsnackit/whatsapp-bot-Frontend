@@ -27,11 +27,18 @@ const CATEGORY_LOOK = [
   [/instant|meal|noodle/i, "🍜", "#ffeedd"], [/soup/i, "🍲", "#fde9dc"], [/spice/i, "🌶️", "#fde2dc"],
   [/spread|syrup|jam/i, "🍯", "#fdf0d5"], [/sugar|jaggery|sweetener/i, "🧁", "#fbe9f3"], [/^tea/i, "🍵", "#e3f4e6"],
   [/water|beverage/i, "💧", "#e0f2fe"],
+  [/adhesive|packaging/i, "📦", "#f6ecdf"], [/batter|utility/i, "🔋", "#e4f7e9"], [/board|presentation/i, "📋", "#e8eefc"],
+  [/computer|electronic/i, "💻", "#e6ecf5"], [/desk|stamp/i, "🗂️", "#f1eafb"], [/filing|folder/i, "📁", "#fdf3d6"],
+  [/laminat|shred/i, "🧾", "#eef2f6"], [/paper|notebook/i, "📒", "#fef6dc"], [/stapl|cutting|fasten/i, "📎", "#e9f0f7"],
+  [/writing|correction/i, "🖊️", "#e5effd"],
 ];
+// The shop's two sections (items without one are food / pantry).
+const SECTIONS = [["pantry", "🍽️", "Pantry & Food", "Tea, coffee, snacks, fruits"], ["office", "💼", "Office Supplies", "Stationery, paper, electronics"]];
+const sectionOf = (item) => item.shop_section || "pantry";
 const lookOf = (item) => (item.category ? CATEGORY_LOOK.find(([pattern]) => pattern.test(item.category)) : null);
 const iconFor = (item) => lookOf(item)?.[1] || ICONS.find(([pattern]) => pattern.test(`${item.name} ${item.category || ""}`))?.[1] || (item.segment === "fruits" ? "🍎" : "📦");
 // "Alpenliebe Gold (132g)" → ["Alpenliebe Gold", "132g"]; "Tetley Ginger Zing 50 Bags" → [.., "50 Bags"].
-const SIZE = /\s*\(?\b((?:MRP[-\s]?\d+)|(?:\d+(?:\.\d+)?\s?(?:g|kg|ml|L|ltr)|\d+\s(?:bags|units|pcs)))\)?\s*$/i;
+const SIZE = /\s*\(?\b((?:MRP[-\s]?\d+)|(?:pack of \d+)|(?:\d+(?:\.\d+)?\s?(?:g|kg|ml|L|ltr|m|cm|mm|GB)|\d+\s(?:bags|units|pcs|sheets|pages|colours)))\)?\s*$/i;
 export const splitSize = (name) => {
   const match = String(name || "").match(SIZE);
   return match && match.index > 0 ? [name.slice(0, match.index).trim(), match[1]] : [name, ""];
@@ -139,14 +146,17 @@ export default function ShopView({ data, onPlace, renderHeader, askName = true, 
     return () => { document.body.style.overflow = ""; };
   }, [cartOpen]);
 
-  const items = data.items;
+  const sectionsHere = SECTIONS.filter(([key]) => data.items.some((item) => sectionOf(item) === key));
+  const [dept, setDept] = useState(sectionsHere[0]?.[0] || "pantry");
+  const items = sectionsHere.length > 1 ? data.items.filter((item) => sectionOf(item) === dept) : data.items;
   const shelves = useMemo(() => {
     const categories = [...new Set(items.map((item) => item.category || "More items"))].sort((a, b) => (a === "More items") - (b === "More items") || a.localeCompare(b));
     const iconOf = (category) => iconFor({ name: category, category, segment: items.find((item) => (item.category || "More items") === category)?.segment });
     return [["all", "All", "🛍️"], ...(items.some((item) => item.usual) ? [["usual", "Your usual", "⭐"]] : []), ...categories.map((category) => [category, category, iconOf(category)])];
   }, [items]);
   const q = search.trim().toLowerCase();
-  const shown = items.filter((item) => (!q || `${item.name} ${item.category || ""}`.toLowerCase().includes(q))
+  // Search looks through both sections.
+  const shown = (q ? data.items : items).filter((item) => (!q || `${item.name} ${item.category || ""}`.toLowerCase().includes(q))
     && (shelf === "all" || q || (shelf === "usual" ? item.usual : (item.category || "More items") === shelf)));
 
   const setQty = (item, value, typed = false) => setCart((current) => {
@@ -156,7 +166,7 @@ export default function ShopView({ data, onPlace, renderHeader, askName = true, 
     else delete next[item.id];
     return next;
   });
-  const inCart = items.filter((item) => Number(cart[item.id]) > 0);
+  const inCart = data.items.filter((item) => Number(cart[item.id]) > 0);
   const extraLines = extras.filter((extra) => extra.name.trim() && Number(extra.qty) > 0);
   const count = inCart.length + extraLines.length;
   const round = data.rounds.find((item) => item.id === roundId);
@@ -225,19 +235,30 @@ export default function ShopView({ data, onPlace, renderHeader, askName = true, 
   return (
     <div className="sv">
       {header}
+      {sectionsHere.length > 1 && (
+        <div className="sv-depts" role="tablist" aria-label="Shop sections">
+          {sectionsHere.map(([key, icon, label, line]) => (
+            <button type="button" role="tab" aria-selected={dept === key} key={key} className={dept === key ? "is-on" : ""} onClick={() => { setDept(key); setShelf("all"); setSearch(""); }}>
+              <span className="sv-dept-icon" aria-hidden="true">{icon}</span>
+              <span><b>{label}</b><small>{line}</small></span>
+              <em>{data.items.filter((item) => sectionOf(item) === key).length}</em>
+            </button>
+          ))}
+        </div>
+      )}
       {browsing && (
         <section className="sv-hero">
           <div className="sv-hero-text">
             <span className="sv-hero-kicker">{hello}{firstName ? `, ${firstName}` : ""} 👋</span>
-            <h1>Everything {data.company.name} needs, delivered.</h1>
-            <p>Fresh fruits, snacks, drinks and pantry essentials for your office. Add what you need, pick a delivery day, and we take care of the rest.</p>
+            <h1>{dept === "office" ? <>Office supplies for {data.company.name}, delivered.</> : <>Everything {data.company.name} needs, delivered.</>}</h1>
+            <p>{dept === "office" ? "Pens, paper, files, tapes, batteries and electronics." : "Fresh fruits, snacks, drinks and pantry essentials for your office."} Add what you need, pick a delivery day, and we take care of the rest.</p>
             <div className="sv-hero-chips">
               <span>🚚 Next delivery <b>{dayLabel(data.rounds[0].delivery_date)}</b></span>
               <span>🛍️ <b>{items.length}</b> items</span>
               {usual.length > 0 && <span>★ <b>{usual.length}</b> you order often</span>}
             </div>
           </div>
-          <div className="sv-hero-art" aria-hidden="true"><span>🍎</span><span>☕</span><span>🍪</span><span>🍵</span><span>🥣</span></div>
+          <div className="sv-hero-art" aria-hidden="true">{(dept === "office" ? ["🖊️", "📎", "📒", "💻", "📁"] : ["🍎", "☕", "🍪", "🍵", "🥣"]).map((icon) => <span key={icon}>{icon}</span>)}</div>
         </section>
       )}
       <nav className="sv-shelves" aria-label="Categories">
