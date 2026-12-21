@@ -3,7 +3,7 @@ import axios from "axios";
 import { Box } from "./SupplyFrame.jsx";
 import { DeliveryTab, Accounts, SellerSettings } from "./SupplyBilling.jsx";
 import SupplyReports from "./SupplyReports.jsx";
-import ClientLogins from "./ClientLogins.jsx";
+import CompanyShops from "./CompanyShops.jsx";
 
 /* Direct Supply: one page of always-open boxes. The top half is the delivery date you pick
    (orders → master sheet → buying → delivery & billing); the bottom half is the business
@@ -28,6 +28,7 @@ const readFile = (file) => new Promise((resolve, reject) => {
 const PAGES = [
   { key: "orders", label: "📋 Orders", how: ["Each row is one delivery date: who ordered, how much, what the buyer has done, and the margin.", "Click a row to see every item, what was bought and where, and each company's order."], example: "Admins send orders on WhatsApp → a row appears for that date → the buyer gets the list → you watch his progress and the margin here." },
   { key: "money", label: "💰 Money", how: ["See who owes money and what is overdue.", "Click an invoice to add a payment or print it."], example: "Every Monday, check Overdue and call those companies." },
+  { key: "shops", label: "🏢 Company shops", how: ["Each company has its own shop login. Open a company to make its admins' logins and passwords.", "Choose what each company can order: everything, or only some categories."], example: "Fleek orders only pantry items → open Fleek, choose Only some categories, tick the Pantry & Food ones and save." },
   { key: "setup", label: "⚙ Setup", how: ["Add your companies (with the admin's WhatsApp number) and vendors once.", "Set selling prices and Snackit's invoice details."], example: "Save AERO's admin number and every list they WhatsApp becomes an order." },
 ];
 const STEP_TONE = { Received: "blue", Processing: "warn", Ordered: "purple", "Out for delivery": "good", Delivered: "good" };
@@ -595,7 +596,7 @@ export default function SupplyWorkspace({ token, isAdmin, version = 0, segment =
   const [busy, setBusy] = useState("");
   const [buyForm, setBuyForm] = useState(null);
   const [billingVersion, setBillingVersion] = useState(0);
-  const [page, setPageState] = useState(() => { try { const saved = localStorage.getItem(`supplyPage-${segment}`); return ["orders", "money", "setup"].includes(saved) ? saved : "orders"; } catch { return "orders"; } });
+  const [page, setPageState] = useState(() => { try { const saved = localStorage.getItem(`supplyPage-${segment}`); return ["orders", "money", "shops", "setup"].includes(saved) ? saved : "orders"; } catch { return "orders"; } });
   const [newOpen, setNewOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [challans, setChallans] = useState([]);
@@ -997,10 +998,11 @@ export default function SupplyWorkspace({ token, isAdmin, version = 0, segment =
         </div>
       )}
 
+      {page === "shops" && <CompanyShops headers={headers} />}
+
       {page === "setup" && (
         <div className="ds-grid">
           <Companies headers={headers} companies={companies} onAdd={addCompany} onUpdate={(company, patch) => call("company", () => API.patch(`/supply/companies/${company.id}`, patch, { headers }))} className="ds-span-12" />
-          <ClientLogins headers={headers} companies={companies} className="ds-span-12" />
           <Vendors vendors={overview.vendors || []} onAdd={addVendor} onUpdate={(vendor, patch) => call("vendor", () => API.patch(`/supply/vendors/${vendor.id}`, patch, { headers }))} className="ds-span-12" />
           <SellingPrices headers={headers} companies={companies} version={overview} onChanged={() => loadRound(roundId)} />
           <Items
