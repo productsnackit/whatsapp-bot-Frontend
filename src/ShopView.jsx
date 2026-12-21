@@ -36,7 +36,12 @@ const CATEGORY_LOOK = [
 const SECTIONS = [["pantry", "🍽️", "Pantry & Food", "Tea, coffee, snacks, fruits"], ["office", "💼", "Office Supplies", "Stationery, paper, electronics"]];
 const sectionOf = (item) => item.shop_section || "pantry";
 const lookOf = (item) => (item.category ? CATEGORY_LOOK.find(([pattern]) => pattern.test(item.category)) : null);
-const iconFor = (item) => lookOf(item)?.[1] || ICONS.find(([pattern]) => pattern.test(`${item.name} ${item.category || ""}`))?.[1] || (item.segment === "fruits" ? "🍎" : "📦");
+// Each fresh fruit gets its own picture.
+const FRUIT_ICONS = [[/green apple/i, "🍏"], [/banana/i, "🍌"], [/pear/i, "🍐"], [/water ?melon/i, "🍉"], [/musk ?melon/i, "🍈"], [/pineapple/i, "🍍"],
+  [/orange|mandarin|kinnow|mosambi/i, "🍊"], [/grape/i, "🍇"], [/dragon/i, "🐉"], [/butter fruit|avocado/i, "🥑"], [/guava/i, "🍏"], [/mango/i, "🥭"],
+  [/kiwi/i, "🥝"], [/strawberr/i, "🍓"], [/cherr/i, "🍒"], [/coconut/i, "🥥"], [/lemon/i, "🍋"], [/peach/i, "🍑"], [/apple|pomegranate/i, "🍎"]];
+const fruitIcon = (item) => (item.segment === "fruits" || /fruit/i.test(item.category || "") ? FRUIT_ICONS.find(([pattern]) => pattern.test(item.name || ""))?.[1] : null);
+const iconFor = (item) => fruitIcon(item) || lookOf(item)?.[1] || ICONS.find(([pattern]) => pattern.test(`${item.name} ${item.category || ""}`))?.[1] || (item.segment === "fruits" ? "🍎" : "📦");
 // "Alpenliebe Gold (132g)" → ["Alpenliebe Gold", "132g"]; "Tetley Ginger Zing 50 Bags" → [.., "50 Bags"].
 const SIZE = /\s*\(?\b((?:MRP[-\s]?\d+)|(?:pack of \d+)|(?:\d+(?:\.\d+)?\s?(?:g|kg|ml|L|ltr|m|cm|mm|GB)|\d+\s(?:bags|units|pcs|sheets|pages|colours)))\)?\s*$/i;
 export const splitSize = (name) => {
@@ -150,7 +155,7 @@ export default function ShopView({ data, onPlace, renderHeader, askName = true, 
   const [dept, setDept] = useState(sectionsHere[0]?.[0] || "pantry");
   const items = sectionsHere.length > 1 ? data.items.filter((item) => sectionOf(item) === dept) : data.items;
   const shelves = useMemo(() => {
-    const categories = [...new Set(items.map((item) => item.category || "More items"))].sort((a, b) => (a === "More items") - (b === "More items") || a.localeCompare(b));
+    const categories = [...new Set(items.map((item) => item.category || "More items"))].sort((a, b) => (a === "More items") - (b === "More items") || /fresh fruit/i.test(b) - /fresh fruit/i.test(a) || a.localeCompare(b)); // Fresh Fruit first
     const iconOf = (category) => iconFor({ name: category, category, segment: items.find((item) => (item.category || "More items") === category)?.segment });
     return [["all", "All", "🛍️"], ...(items.some((item) => item.usual) ? [["usual", "Your usual", "⭐"]] : []), ...categories.map((category) => [category, category, iconOf(category)])];
   }, [items]);
