@@ -13,7 +13,7 @@ if (typeof document !== "undefined" && !document.getElementById("sv-font")) {
   const font = document.createElement("link");
   font.id = "sv-font";
   font.rel = "stylesheet";
-  font.href = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap";
+  font.href = "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap";
   document.head.appendChild(font);
 }
 const dayLabel = (value) => new Date(`${value}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });

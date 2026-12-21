@@ -38,16 +38,15 @@ function Login({ onDone }) {
     <div className="cp-login">
       <div className="cp-login-shell">
         <aside className="cp-login-side">
-          <img className="cp-login-logo" src="/logo.png" alt="Snackit · When hunger strikes" />
+          <div className="cp-login-brand"><span className="nxa-mark is-big"><img src="/brand-mark.png" alt="Snackit" /></span><h1><span className="nxa-snackit">Snackit</span><span className="nxa-rest">Office Supply</span></h1></div>
           <h2>Your office pantry, sorted.</h2>
           <ul>
-            <li><span>🍎</span><div><b>Fresh every delivery</b><small>Fruits, snacks, drinks and dairy for your team</small></div></li>
+            <li><span>🍎</span><div><b>Fresh every delivery</b><small>Fruits, pantry and office supplies for your team</small></div></li>
             <li><span>🛒</span><div><b>Order in a minute</b><small>Tap ADD, pick a delivery day, done</small></div></li>
             <li><span>🚚</span><div><b>Track every order</b><small>From placed to delivered at your door</small></div></li>
           </ul>
         </aside>
         <form className="cp-login-card" onSubmit={submit}>
-          <img className="cp-login-mark" src="/brand-mark.png" alt="" />
           <h1>Welcome back</h1>
           <p>Log in with the username and password Snackit gave you.</p>
           <label>Username<input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" autoCapitalize="none" placeholder="e.g. inks.priya" required /></label>
@@ -174,7 +173,7 @@ export default function ClientPortal() {
   const header = ({ count, openCart, search, setSearch, showCart }) => (
     <header className="sv-top">
       <div className="sv-top-row">
-        <div className="sv-brand"><img className="sv-logo-img" src="/brand-mark.png" alt="" /><div><b>Snackit</b><small>{data?.company.name || ""}</small></div></div>
+        <div className="sv-brand"><span className="nxa-mark"><img src="/brand-mark.png" alt="" /></span><div><b><span className="nxa-snackit">Snackit</span></b><small>{data?.company.name || ""}</small></div></div>
         <nav className="cp-tabs-top" aria-label="Sections">{tabs.map(([key, icon, label]) => <button type="button" key={key} className={tab === key ? "is-on" : ""} onClick={() => setTab(key)}>{icon} {label}</button>)}</nav>
         {tab === "shop" && showCart && <button type="button" className="sv-cart-btn" onClick={openCart}>🛒<span>Cart</span>{count > 0 && <i>{count}</i>}</button>}
       </div>
