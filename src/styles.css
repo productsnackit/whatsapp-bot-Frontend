@@ -7229,3 +7229,24 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 .cs-save { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .cs-saved { color: #15803d; font-size: 13px; font-weight: 700; }
 @media (max-width: 900px) { .cs-panel-grid { grid-template-columns: 1fr; } }
+
+/* Admin Settings · Paytm machine MIDs */
+.pm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.pm-count { padding: 6px 12px; border-radius: 999px; background: #fff4e0; color: #8a5a00; font-size: 13px; }
+.pm-count.is-done { background: #e6f6ec; color: #17703c; }
+.pm-search { flex: 1 1 220px; min-width: 180px; padding: 9px 12px; border: 1px solid #ddd; border-radius: 10px; font: inherit; }
+.pm-missing { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #555; white-space: nowrap; }
+.pm-upload { cursor: pointer; white-space: nowrap; }
+.pm-upload.is-busy { opacity: .6; pointer-events: none; }
+.pm-table { max-height: 460px; overflow-y: auto; border: 1px solid #eee; border-radius: 12px; }
+.pm-row { display: grid; grid-template-columns: minmax(0, 1.4fr) 110px minmax(0, 1.2fr); gap: 10px; align-items: center; padding: 6px 12px; border-top: 1px solid #f2f2f2; font-size: 14px; }
+.pm-head { position: sticky; top: 0; background: #fafafa; border-top: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #777; z-index: 1; }
+.pm-loc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: #444; }
+.pm-mid { display: flex; align-items: center; gap: 6px; }
+.pm-mid input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid #ddd; border-radius: 8px; font: 13px ui-monospace, Menlo, monospace; }
+.pm-mid input:placeholder-shown { background: #fffaf0; border-style: dashed; }
+.pm-state { width: 14px; font-style: normal; font-weight: 700; text-align: center; }
+.pm-state.is-saved { color: #17703c; }
+.pm-state.is-error { color: #c0392b; }
+@media (max-width: 640px) { .pm-row { grid-template-columns: 1fr 90px; } .pm-head span:last-child { display: none; } .pm-mid { grid-column: 1 / -1; } }

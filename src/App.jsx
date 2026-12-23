@@ -15,6 +15,7 @@ import OfficeWhatsAppCard from "./OfficeWhatsAppCard.jsx";
 import CapaEscalationCard from "./CapaEscalationCard.jsx";
 import CapaOverdueCard from "./CapaOverdueCard.jsx";
 import SupplyBuyerCard from "./SupplyBuyerCard.jsx";
+import PaytmMidsCard from "./PaytmMidsCard.jsx";
 import AttentionContactsCard from "./AttentionContactsCard.jsx";
 import NumberTicketsCard from "./NumberTicketsCard.jsx";
 import SiteCell from "./SiteCell.jsx";
@@ -2395,6 +2396,7 @@ export default function App() {
             <CapaOverdueCard api={API} headers={authHeaders()} />
             <SupplyBuyerCard api={API} headers={authHeaders()} />
             <NumberTicketsCard api={API} headers={authHeaders()} />
+            <PaytmMidsCard api={API} headers={authHeaders()} />
           </section>
         )}
 
