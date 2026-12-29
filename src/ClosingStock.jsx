@@ -101,7 +101,7 @@ export default function ClosingStock({ token, isAdmin = false }) {
 
   const save = async () => {
     const blank = lines.length - filled.length;
-    if (!window.confirm(`Save the closing stock of ${location?.name} on ${date}${time ? ` at ${time}` : " (end of day)"}?\n\n${filled.length} products, ${num(totals.units)} units${totals.expired ? ` (+${num(totals.expired)} expired)` : ""}, ${rupees(totals.value)}.${blank ? `\n${blank} products without a quantity are left out.` : ""}\n\nIt replaces any closing stock of this location from that day on, and becomes its stock in Live Stock now.`)) return;
+    if (!window.confirm(`Save the closing stock of ${location?.name} on ${date}${time ? ` at ${time}` : " (end of day)"}?\n\n${filled.length} products, ${num(totals.units)} units${totals.expired ? ` (+${num(totals.expired)} expired)` : ""}, ${rupees(totals.value)}.${blank ? `\n${blank} products without a quantity are left out.` : ""}\n\nIt replaces this location's closing stock of that day (if any). Live Stock uses the latest closing stock.`)) return;
     setBusy("save");
     try {
       const response = await API.post("/locstock/closings", { location_id: Number(locationId), date, time, note, lines: filled.map((line) => ({ item_id: line.item_id, name: line.name, qty: line.qty, expired: line.expired, mrp: line.mrp })) }, { headers });
