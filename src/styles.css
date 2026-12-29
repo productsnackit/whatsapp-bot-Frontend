@@ -7250,3 +7250,10 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 .pm-state.is-saved { color: #17703c; }
 .pm-state.is-error { color: #c0392b; }
 @media (max-width: 640px) { .pm-row { grid-template-columns: 1fr 90px; } .pm-head span:last-child { display: none; } .pm-mid { grid-column: 1 / -1; } }
+
+/* Closing Stock · change the date of a saved closing stock */
+.cs-date-edit { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 10px 4px; }
+.cs-date-edit > span { font-weight: 700; align-self: center; }
+.cs-date-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.cs-date-edit input { padding: 7px 10px; border: 1px solid #ddd; border-radius: 8px; font: inherit; }
+.cs-date-edit > small { flex-basis: 100%; color: var(--text-muted); }

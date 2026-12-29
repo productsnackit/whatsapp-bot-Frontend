@@ -11,6 +11,11 @@ const API = axios.create({ baseURL: "https://whatsapp-bot-backend-b3nb.onrender.
 const num = (value) => (value == null || value === "" ? "—" : Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 }));
 const rupees = (value) => (value == null ? "—" : `₹${Math.round(Number(value)).toLocaleString("en-IN")}`);
 const whenText = (value) => new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+// DCs dated before a location's first closing stock are taken as already in it: say so, since
+// it's usually an opening stock saved with today's date.
+const coveredWarning = (name, info) => (info?.first && info.dcs?.length
+  ? `Heads up for ${name}: this is its first closing stock, so ${info.dcs.length} DC${info.dcs.length === 1 ? "" : "s"} dated before it (${info.dcs.map((dc) => `${dc.ref || "DC"} ${dc.day || ""}`.trim()).slice(0, 5).join(", ")}${info.dcs.length > 5 ? "…" : ""}, ${Math.round(info.units)} units) and the machine sales before it are taken as already counted.\n\nIf this stock was counted BEFORE those DCs (an opening stock), change its date in "Closing stocks taken" below to the day it was really counted.`
+  : null);
 const todayIst = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
 const draftKey = (locationId) => `closing-draft-${locationId}`;
 const readDraft = (locationId) => { try { return JSON.parse(localStorage.getItem(draftKey(locationId)) || "null"); } catch { return null; } };
@@ -106,6 +111,8 @@ export default function ClosingStock({ token, isAdmin = false }) {
     try {
       const response = await API.post("/locstock/closings", { location_id: Number(locationId), date, time, note, lines: filled.map((line) => ({ item_id: line.item_id, name: line.name, qty: line.qty, expired: line.expired, mrp: line.mrp })) }, { headers });
       notify(`Saved: ${response.data.location_name} — ${num(response.data.units)} units, ${rupees(response.data.value)}. Live Stock is updated.`);
+      const warning = coveredWarning(response.data.location_name, response.data.covered);
+      if (warning) window.alert(warning);
       writeDraft(locationId, null);
       setLines([]);
       setNote("");
@@ -125,6 +132,8 @@ export default function ClosingStock({ token, isAdmin = false }) {
     try {
       const result = (await API.post("/locstock/warehouse", { file: await readFile(file), location_id: Number(locationId) || undefined, date, time }, { headers })).data;
       notify(`Closing stock uploaded${result.location_names?.length ? ` for ${result.location_names.join(", ")}` : ""}: ${result.saved} products, ${num(result.units)} units`);
+      const warnings = (result.covered || []).map((info) => coveredWarning(locations.find((row) => row.id === info.location_id)?.name || "this location", info)).filter(Boolean);
+      if (warnings.length) window.alert(warnings.join("\n\n"));
       loadHistory();
     } catch (err) {
       notify(err.response?.data?.error || "Could not read the sheet", true);
@@ -143,6 +152,23 @@ export default function ClosingStock({ token, isAdmin = false }) {
       loadHistory();
     } catch (err) {
       notify(err.response?.data?.error || "Could not delete it", true);
+    } finally {
+      setBusy("");
+    }
+  };
+  // Admin only: move a closing stock to the day (and time) it was really counted.
+  const [dateEdit, setDateEdit] = useState(null); // { id, date, time }
+  const saveDate = async (row) => {
+    setBusy(`date-${row.id}`);
+    try {
+      const response = await API.patch(`/locstock/closings/${row.id}`, { date: dateEdit.date, time: dateEdit.time }, { headers });
+      notify(`${row.location_name}: closing stock moved to ${whenText(response.data.at)}. Live Stock is updated.`);
+      setDateEdit(null);
+      loadHistory();
+      const warning = coveredWarning(row.location_name, response.data.covered);
+      if (warning) window.alert(warning);
+    } catch (err) {
+      notify(err.response?.data?.error || "Could not change the date", true);
     } finally {
       setBusy("");
     }
@@ -233,8 +259,20 @@ export default function ClosingStock({ token, isAdmin = false }) {
                   <td data-label="Units">{num(row.units)}{Number(row.expired) ? <small className="ds-sub">+{num(row.expired)} expired</small> : null}</td>
                   <td data-label="Value">{rupees(row.value)}</td>
                   <td data-label="By">{row.by || "—"}{row.note ? <small className="ds-sub">{row.note}</small> : null}</td>
-                  <td data-label="" onClick={(event) => event.stopPropagation()} className="cs-row-actions"><button type="button" className="audit-btn" disabled={Boolean(busy)} onClick={() => exportOne(row.id)}>⬇ Export</button>{isAdmin && <button type="button" className="audit-btn cs-delete" disabled={Boolean(busy)} onClick={() => remove(row)}>{busy === `delete-${row.id}` ? "Deleting…" : "Delete"}</button>}</td>
+                  <td data-label="" onClick={(event) => event.stopPropagation()} className="cs-row-actions"><button type="button" className="audit-btn" disabled={Boolean(busy)} onClick={() => exportOne(row.id)}>⬇ Export</button>{isAdmin && <button type="button" className="audit-btn" disabled={Boolean(busy)} onClick={() => setDateEdit(dateEdit?.id === row.id ? null : { id: row.id, date: row.day || todayIst(), time: "" })}>📅 Change date</button>}{isAdmin && <button type="button" className="audit-btn cs-delete" disabled={Boolean(busy)} onClick={() => remove(row)}>{busy === `delete-${row.id}` ? "Deleting…" : "Delete"}</button>}</td>
                 </tr>,
+                dateEdit?.id === row.id && (
+                  <tr key={`${row.id}-date`} className="cs-date-row"><td colSpan={7}>
+                    <div className="cs-date-edit">
+                      <span>When was this really counted?</span>
+                      <label>Date<input type="date" value={dateEdit.date} max={todayIst()} onChange={(event) => setDateEdit({ ...dateEdit, date: event.target.value })} /></label>
+                      <label>Time <small>(blank = end of day)</small><input type="time" value={dateEdit.time} onChange={(event) => setDateEdit({ ...dateEdit, time: event.target.value })} /></label>
+                      <button type="button" className="audit-btn audit-btn-primary" disabled={!dateEdit.date || busy === `date-${row.id}`} onClick={() => saveDate(row)}>{busy === `date-${row.id}` ? "Saving…" : "Save date"}</button>
+                      <button type="button" className="audit-btn" onClick={() => setDateEdit(null)}>Cancel</button>
+                      <small>DCs and machine sales after this time are added / taken off in Live Stock.</small>
+                    </div>
+                  </td></tr>
+                ),
                 open?.id === row.id && (
                   <tr key={`${row.id}-lines`}><td colSpan={7}>
                     <table className="ds-table">
