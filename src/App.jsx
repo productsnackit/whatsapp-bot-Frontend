@@ -2288,7 +2288,7 @@ export default function App() {
               {view === "supply-analytics" && "Fruits Supply and Direct Supply (packaged) · by delivery date, India time"}
               {view === "invoices" && "TRIPNINE invoices · booking Excel → invoice PDF"}
               {view === "office-leads" && "Enquiries from the office WhatsApp number: product listing, machine rental and sale, direct supply"}
-              {view === "nutanix" && "Nutanix's machines only · from the Wendor reports uploaded here"}
+              {view === "nutanix" && "Nutanix's machines only · from the reports uploaded here"}
               {view === "gate" && "From the gate tablet · attendance, visitors, stock inward & outward · photos kept 90 days"}
               {view === "sale-data" && "What the machines sold · per location, against the period before · from the Wendor reports"}
               {view === "internal-chat" && `${departmentChats.length} active ${selectedDepartment} conversations`}
