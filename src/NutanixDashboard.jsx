@@ -119,6 +119,9 @@ export default function NutanixDashboard({ token, onExpired }) {
   const [topMeasure, setTopMeasure] = useState("sales");
   const [peakMeasure, setPeakMeasure] = useState("sales");
   const fileInput = useRef(null);
+  // vNetra's report emails (Gmail): status and "Check email now".
+  const [mail, setMail] = useState(null);
+  const [mailBusy, setMailBusy] = useState(false);
 
   const range = preset === "custom" ? custom : rangeFor(preset, istToday());
   const load = useCallback(async () => {
@@ -135,6 +138,25 @@ export default function NutanixDashboard({ token, onExpired }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [headers, range.from, range.to, onExpired]);
   useEffect(() => { const timer = setTimeout(load, 0); return () => clearTimeout(timer); }, [load]);
+  useEffect(() => { API.get("/nutanix/mail", { headers }).then((r) => setMail(r.data)).catch(() => {}); }, [headers]);
+  const checkMail = async () => {
+    setMailBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const r = (await API.post("/nutanix/mail/check", {}, { headers, timeout: 180000 })).data;
+      setMail(r.status);
+      const names = { sales_by_product: "Sales By Product", sales_by_machine: "Sales By Machine" };
+      setNotice(r.imported.length
+        ? `📧 Loaded from email: ${r.imported.map((f) => `${names[f.report] || "Transactions"} ${f.day_from === f.day_to ? dateLabel(f.day_from) : `${dateLabel(f.day_from)} – ${dateLabel(f.day_to)}`}`).join(" · ")}${r.errors.length ? ` · ${r.errors.length} file(s) couldn't be read` : ""}`
+        : `📧 No new reports in the email${r.errors.length ? ` (${r.errors.length} file(s) couldn't be read)` : ""}.`);
+      if (r.imported.length) load();
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not check the email");
+    } finally {
+      setMailBusy(false);
+    }
+  };
 
   const upload = async (files) => {
     if (!files?.length) return;
@@ -420,6 +442,12 @@ export default function NutanixDashboard({ token, onExpired }) {
         </div>
       </div>
 
+      {mail && <div className={`nx-mail ${mail.configured ? (mail.last_error ? "is-bad" : "is-on") : ""}`}>
+        <span>📧 {mail.configured
+          ? <>Reports from email <b>{mail.address}</b>{mail.last_check ? ` · checked ${new Date(mail.last_check).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : " · not checked yet"}{mail.files?.[0] ? ` · last: ${mail.files[0].file_name}${mail.files[0].status === "failed" ? " (couldn't read)" : ""}` : ""}{mail.last_error ? <b className="nx-mail-err"> · {mail.last_error}</b> : null}</>
+          : <>Email not connected yet: vNetra's daily report emails will load here by themselves once the Gmail app password is set on Render.</>}</span>
+        {mail.configured && <button type="button" className="nx-dl" onClick={checkMail} disabled={mailBusy}>{mailBusy ? "Checking…" : "Check email now"}</button>}
+      </div>}
       {error && <div className="nx-alert is-error">{error}</div>}
       {notice && <div className="nx-alert">{notice}</div>}
       {notYet && <div className="nx-alert is-wait">
