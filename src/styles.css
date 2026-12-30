@@ -7257,3 +7257,15 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 .cs-date-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
 .cs-date-edit input { padding: 7px 10px; border: 1px solid #ddd; border-radius: 8px; font: inherit; }
 .cs-date-edit > small { flex-basis: 100%; color: var(--text-muted); }
+
+/* Nutanix · Excel download buttons (one small one per card, "Download all" at the top) */
+.nx-card-head > h3 { margin-right: auto; }
+.nx-dl { display: inline-flex; align-items: center; gap: 5px; flex: none; height: 28px; padding: 0 10px; border: 1px solid rgba(242, 201, 76, 0.35); border-radius: 8px; background: transparent; color: var(--nx-gold); font: 600 12px Montserrat, inherit; letter-spacing: 0.03em; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.nx-dl span { font-size: 11px; color: var(--nx-soft); }
+.nx-dl:hover:not(:disabled) { background: rgba(242, 201, 76, 0.1); border-color: var(--nx-gold); }
+.nx-dl:disabled { opacity: 0.55; cursor: wait; }
+.nx-strip-dl { margin-left: auto; }
+.nx-dl-all { height: 40px; padding: 0 14px; border: 1px solid var(--nx-gold); border-radius: 10px; background: transparent; color: var(--nx-gold); font-weight: 700; letter-spacing: 0.03em; cursor: pointer; }
+.nx-dl-all:hover:not(:disabled) { background: rgba(242, 201, 76, 0.1); }
+.nx-dl-all:disabled { opacity: 0.55; cursor: wait; }
+@media (max-width: 700px) { .nx-dl span { display: none; } }

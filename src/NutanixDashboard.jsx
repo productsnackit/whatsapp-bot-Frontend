@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
+import { downloadExcel } from "./nxExcel.js";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 /* Nutanix dashboard: Nutanix's machines on their own (not in Live Stock / Sale Data), laid out like
@@ -73,10 +74,15 @@ function ChartTip({ active, payload, label }) {
   );
 }
 
-function TopTable({ title, columns, rows, empty, more, onMore, showing }) {
+// The small ⬇ button on each card: its sheet as an Excel file.
+function Dl({ onClick, busy }) {
+  return <button type="button" className="nx-dl" onClick={onClick} disabled={busy} title="Download Excel" aria-label="Download Excel">{busy ? "…" : "⬇"}<span>Excel</span></button>;
+}
+
+function TopTable({ title, columns, rows, empty, more, onMore, showing, download }) {
   return (
     <section className="nx-card nx-table-card">
-      <header className="nx-card-head"><h3>{title}</h3></header>
+      <header className="nx-card-head"><h3>{title}</h3>{download}</header>
       <div className="nx-table-wrap">
         <table className="nx-table">
           <thead><tr>{columns.map((c) => <th key={c.label} className={c.num ? "is-num" : ""}>{c.label}</th>)}</tr></thead>
@@ -251,6 +257,139 @@ export default function NutanixDashboard({ token, onExpired }) {
     try { await API.patch(`/nutanix/products/${encodeURIComponent(key)}`, { kind }, { headers }); load(); } catch { setError("Could not save the product type"); }
   };
 
+
+  // ---------- Excel: one sheet per card ----------
+  const [dlBusy, setDlBusy] = useState("");
+  const rangeText = data ? (data.range.from === data.range.to ? dateLabel(data.range.from) : `${dateLabel(data.range.from)} – ${dateLabel(data.range.to)}`) : "";
+  const noteFor = (extra) => [`Nutanix · ${rangeText}`, extra, `Downloaded ${new Date().toLocaleString("en-IN")}`].filter(Boolean).join(" · ");
+  const share = (part, whole) => (whole ? part / whole : 0);
+  const C = (header, type = "text", width) => ({ header, type, width });
+  const productSheet = (name, list, title) => ({
+    name, title, note: noteFor(),
+    columns: [C("#", "int", 5), C("Product", "text", 42), C("Brand"), C("Code"), C("Type"), C("Price (₹)", "money"), C("Quantity", "int"), C("Total Sales (₹)", "money"), C("Share", "pct")],
+    rows: list.map((p, i) => [i + 1, p.name, p.brand || "", p.code || "", TYPE[p.kind] || p.kind || "", p.price || null, p.units, p.sales, share(p.sales, productSales)]),
+    total: list.length ? ["", `${list.length} products`, "", "", "", null, list.reduce((x, p) => x + p.units, 0), list.reduce((x, p) => x + p.sales, 0), share(list.reduce((x, p) => x + p.sales, 0), productSales)] : null,
+  });
+  const gridSheet = (name, title, cols, view, list, valueOf, label, type) => ({
+    name, title, note: noteFor(),
+    columns: [C(label, "text", 36), ...cols.map((c) => C(view === "day" ? shortDay(c) : monthLabel(c), type, 11)), C("Total", type)],
+    rows: list.map((x) => { const v = valueOf(x); const cells = cols.map((c) => v[c] || 0); return [x.label, ...cells, cells.reduce((a, b) => a + b, 0)]; }),
+    total: list.length ? ["Total", ...cols.map((c) => list.reduce((a, x) => a + (valueOf(x)[c] || 0), 0)), list.reduce((a, x) => a + cols.reduce((b, c) => b + (valueOf(x)[c] || 0), 0), 0)] : null,
+  });
+  const SHEETS = {
+    summary: () => ({
+      name: "Summary", title: "Nutanix — Summary", note: noteFor(),
+      columns: [C("Measure", "text", 28), C("Value", "text", 18)],
+      rows: [
+        ["Sales (₹)", t?.sales || 0], ["Cash sales (₹)", t?.cash || 0], ["Cashless sales (₹)", t?.cashless || 0],
+        ["Avg product value (₹)", t?.avg_product || 0], ["Avg order value (₹)", t?.avg_order || 0],
+        ["Items sold", t?.units || 0], ["Orders", t?.orders || 0], ["Failed vends", t?.failed || 0],
+        ["Total machines", t?.machines || 0], ["Active machines", t?.active || 0], ["Inactive machines", t?.inactive || 0],
+        ["Peak hour", hourLabel(t?.peak_hour)],
+        ...["daily", "weekly", "monthly"].flatMap((k) => { const x = data?.summary?.[k]; if (!x) return []; const word = k === "daily" ? "Latest day" : k === "weekly" ? "Last 7 days" : "Last 30 days"; return [
+          [`${word} (${dateLabel(x.from)} – ${dateLabel(x.to)}) · sales (₹)`, x.sales], [`${word} · change vs before`, x.change != null ? `${x.change}%` : "—"], [`${word} · orders`, x.orders], [`${word} · failed`, x.failed],
+          [`${word} · top machine`, x.machine ? `${x.machine.id} ${x.machine.name || ""} (${x.machine.orders})` : "—"], [`${word} · top product`, x.product ? `${x.product.name} (${x.product.qty})` : "—"], [`${word} · peak hour`, hourLabel(x.peak_hour)],
+        ]; }),
+      ],
+    }),
+    performance: () => ({
+      name: chartView === "day" ? "Sales by date" : "Sales by month", title: `Sales Performance — ${chartView === "day" ? "date wise" : "monthly"}`, note: noteFor(),
+      columns: [chartView === "day" ? C("Date", "date") : C("Month"), ...(chartView === "day" ? [C("Day")] : []), C("Cash (₹)", "money"), C("Cashless (₹)", "money"), C("Total (₹)", "money"), C("Orders", "int"), C("Items", "int")],
+      rows: chartRows.map((r) => [chartView === "day" ? r.date : monthLabel(r.month), ...(chartView === "day" ? [WEEKDAYS[weekdayOf(r.date)]] : []), r.cash, r.cashless, r.total, r.orders, r.units]),
+      total: chartRows.length ? ["Total", ...(chartView === "day" ? [""] : []), ...["cash", "cashless", "total", "orders", "units"].map((k) => chartRows.reduce((x, r) => x + (Number(r[k]) || 0), 0))] : null,
+    }),
+    payments: () => ({
+      name: "Payment methods", title: "Payment Methods", note: noteFor(),
+      columns: [C("Method", "text", 18), C("Sales (₹)", "money"), C("Share", "pct"), C("Orders", "int"), C("Items", "int")],
+      rows: payments.map((m) => [methodName(m.method), m.sales, share(m.sales, payTotal), m.orders, m.units]),
+      total: payments.length ? ["Total", payTotal, 1, payments.reduce((x, m) => x + m.orders, 0), payments.reduce((x, m) => x + m.units, 0)] : null,
+    }),
+    payDays: () => ({
+      name: "Payments by day", title: "Payment Methods by Day (₹)", note: noteFor(),
+      columns: [C("Date", "date"), C("Day"), ...payMethods.map((m) => C(methodName(m), "money")), C("Total (₹)", "money")],
+      rows: [...payDays].reverse().map((d) => { const cells = payMethods.map((m) => payDay.get(`${d}|${m}`)?.sales || 0); return [d, WEEKDAYS[weekdayOf(d)], ...cells, cells.reduce((x, v) => x + v, 0)]; }),
+      total: payDays.length ? ["Total", "", ...payments.map((m) => m.sales), payTotal] : null,
+    }),
+    byMachine: () => ({
+      name: "Sales by machine", title: "Sales by Machine", note: noteFor(),
+      columns: [C("#", "int", 5), C("Machine ID"), C("Machine Name", "text", 40), C("Location"), C("Supervisor"), C("Quantity", "int"), C("Cash Qty", "int"), C("Cashless Qty", "int"), C("Total Sales (₹)", "money"), C("Cash Sales (₹)", "money"), C("Cashless Sales (₹)", "money"), C("Share", "pct")],
+      rows: sold.map((m, i) => [i + 1, m.id, m.name, m.location || (/pune/i.test(m.name) ? "Pune" : "Bangalore"), m.supervisor || "", m.units, m.cash_qty || 0, m.cashless_qty || 0, m.sales, m.cash || 0, m.cashless || 0, share(m.sales, t?.sales || 0)]),
+      total: sold.length ? ["", `All ${sold.length} machines`, "", "", "", sum("units"), sum("cash_qty"), sum("cashless_qty"), sum("sales"), sum("cash"), sum("cashless"), share(sum("sales"), t?.sales || 0)] : null,
+    }),
+    topMachines: () => ({
+      name: "Top machines", title: "Top Selling Machines", note: noteFor(),
+      columns: [C("#", "int", 5), C("Machine ID"), C("Name", "text", 40), C("Revenue (₹)", "money"), C("Items", "int"), C("Orders", "int")],
+      rows: machines.map((m, i) => [i + 1, m.id, m.name, m.sales, m.units || 0, m.orders || 0]),
+      total: machines.length ? ["", "Total", "", machines.reduce((x, m) => x + m.sales, 0), machines.reduce((x, m) => x + (m.units || 0), 0), machines.reduce((x, m) => x + (m.orders || 0), 0)] : null,
+    }),
+    topProducts: () => productSheet("Top products", products, "Top Selling Products"),
+    machinePerf: () => ({
+      name: "Machine performance", title: "Machine Performance (vends)", note: noteFor(),
+      columns: [C("Result", "text", 16), C("Orders", "int"), C("Share", "pct")],
+      rows: [["Success", okOrders, share(okOrders, okOrders + failOrders)], ["Fail", failOrders, share(failOrders, okOrders + failOrders)]],
+      total: ["Total", okOrders + failOrders, okOrders + failOrders ? 1 : 0],
+    }),
+    kinds: () => ({
+      name: "Beverages vs snacks", title: "Beverages vs Snacks", note: noteFor(data?.kinds_by === "machine" ? "by machine type" : "by product"),
+      columns: [C("Type", "text", 18), C("Sales (₹)", "money"), C("Share", "pct"), C("Items", "int"), C("Products", "int")],
+      rows: kindKeys.map((k) => [KIND[k], kinds?.[k]?.sales || 0, share(kinds?.[k]?.sales || 0, kindTotal), kinds?.[k]?.units || 0, kinds?.[k]?.products || null]),
+      total: ["Total", kindTotal, kindTotal ? 1 : 0, kindKeys.reduce((x, k) => x + (kinds?.[k]?.units || 0), 0), null],
+    }),
+    beverages: () => productSheet("Top beverages", beverages, "Top Selling Beverages"),
+    snacks: () => productSheet("Top snacks", snacks, "Top Selling Snacks"),
+    peakHours: () => [
+      {
+        name: "Peak hours", title: "Peak Hours — whole period", note: noteFor(),
+        columns: [C("Hour", "text", 14), C("Sales (₹)", "money"), C("Orders", "int"), C("Items", "int")],
+        rows: hourCols.map((h) => [hourLabel(h), hours[h]?.sales || 0, hours[h]?.orders || 0, hours[h]?.units || 0]),
+        total: hourCols.length ? ["Total", ...["sales", "orders", "units"].map((k) => hourCols.reduce((x, h) => x + (hours[h]?.[k] || 0), 0))] : null,
+      },
+      ...[["sales", "Hours by day (₹)", "money"], ["orders", "Hours by day (orders)", "int"]].map(([key, name, type]) => ({
+        name, title: `Peak Hours — day by day (${key === "sales" ? "₹ sales" : "orders"})`, note: noteFor(),
+        columns: [C("Date", "date"), C("Day"), ...hourCols.map((h) => C(shortHour(h), type, 9)), C("Total", type), C("Peak hour", "text", 14)],
+        rows: hourDays.map((d) => { const cells = hourCols.map((h) => dayHour.get(`${d}|${h}`)?.[key] || 0); const best = cells.indexOf(Math.max(...cells)); return [d, WEEKDAYS[weekdayOf(d)], ...cells, cells.reduce((x, v) => x + v, 0), cells[best] ? hourLabel(hourCols[best]) : ""]; }),
+      })),
+    ],
+    peakDays: () => ({
+      name: "Peak days", title: "Peak Days — average per day of the week", note: noteFor(),
+      columns: [C("Day of week"), C("Days counted", "int"), C("Avg sales (₹)", "money"), C("Avg orders", "int")],
+      rows: WEEKDAYS.map((name, i) => { const list = salesDays.filter((d) => weekdayOf(d.date) === i); return [name, list.length, list.length ? list.reduce((x, d) => x + d.total, 0) / list.length : 0, list.length ? list.reduce((x, d) => x + d.orders, 0) / list.length : 0]; }),
+    }),
+    busiest: () => {
+      const list = [...salesDays].sort((a, b) => dayValue(b) - dayValue(a));
+      return {
+        name: "Busiest days", title: `Busiest Days (by ${pm === "sales" ? "sales" : "orders"})`, note: noteFor("every day with sales, busiest first"),
+        columns: [C("#", "int", 5), C("Date", "date"), C("Day"), C("Orders", "int"), C("Items", "int"), C("Sales (₹)", "money")],
+        rows: list.map((d, i) => [i + 1, d.date, WEEKDAYS[weekdayOf(d.date)], d.orders, d.units, d.total]),
+        total: list.length ? ["", "Total", "", list.reduce((x, d) => x + d.orders, 0), list.reduce((x, d) => x + d.units, 0), list.reduce((x, d) => x + d.total, 0)] : null,
+      };
+    },
+    top15: () => [["Beverages", beverages.slice(0, 15)], ["Snacks", snacks.slice(0, 15)]].map(([title, list]) => gridSheet(
+      `Top 15 ${title.toLowerCase()}`, `Top 15 ${title} — ${topView === "day" ? "date wise" : "month wise"} (${topMeasure === "sales" ? "₹ sales" : "quantity"})`,
+      topCols, topView, list.map((p, i) => ({ ...p, label: `${i + 1}. ${p.name}` })), topValues, title.slice(0, -1), topMeasure === "sales" ? "money" : "int",
+    )),
+    allProducts: () => productSheet("Sales by product", productRows, `Sales by Product${productKind !== "all" ? ` — ${KIND[productKind]}` : ""}${find ? ` — "${productFind}"` : ""}`),
+    machineGrid: () => gridSheet(
+      gridView === "day" ? "Machines by date" : "Machines by month", `Machines ${gridView === "day" ? "date wise" : "month wise"} — Revenue (₹)`,
+      gridCols, gridView, gridRows.map((m) => ({ ...m, label: `${m.id} · ${m.name}` })), (m) => (gridView === "day" ? m.days : m.months), "Machine", "money",
+    ),
+  };
+  const download = async (key, fileTitle) => {
+    setDlBusy(key);
+    try {
+      const keys = key === "all" ? Object.keys(SHEETS) : [key];
+      const sheets = keys.flatMap((k) => [].concat(SHEETS[k]()));
+      const span = data ? (data.range.from === data.range.to ? data.range.from : `${data.range.from} to ${data.range.to}`) : "";
+      await downloadExcel(`Nutanix ${fileTitle} ${span}`, sheets);
+    } catch (err) {
+      console.log("EXCEL ERROR:", err);
+      setError("Could not make the Excel file");
+    } finally {
+      setDlBusy("");
+    }
+  };
+  const dl = (key, fileTitle) => <Dl busy={dlBusy === key} onClick={() => download(key, fileTitle)} />;
+
   const productColumns = [
     { label: "Name", value: (p) => p.name },
     { label: "Quantity", value: (p) => num(p.units), num: true },
@@ -275,6 +414,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             <input type="date" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
           </span>}
           <button type="button" className="nx-icon-btn" title="Refresh" onClick={load} disabled={loading}>⟳</button>
+          <button type="button" className="nx-dl-all" onClick={() => download("all", "dashboard")} disabled={!data || Boolean(dlBusy)} title="Every card in one Excel file, one sheet each">{dlBusy === "all" ? "Making Excel…" : "⬇ Download all (Excel)"}</button>
           <button type="button" className="nx-upload" onClick={() => fileInput.current?.click()} disabled={uploading}>{uploading ? "Reading…" : "⬆ Upload Wendor report"}</button>
           <input ref={fileInput} type="file" accept=".pdf,.xlsx,.xls,.csv" multiple hidden onChange={(e) => upload([...e.target.files])} />
         </div>
@@ -308,6 +448,7 @@ export default function NutanixDashboard({ token, onExpired }) {
         <span className="nx-sep">Product: <b className="nx-green">{s?.product?.name || "—"}</b>{s?.product && <small> ({num(s.product.qty)})</small>}</span>
         <span className="nx-sep">🕑 Peak: <b className="nx-green">{hourLabel(s?.peak_hour)}</b></span>
         </>}
+        <span className="nx-strip-dl">{dl("summary", "summary")}</span>
       </section>
 
       <div className="nx-kpis">
@@ -338,6 +479,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             <button type="button" className={chartView === "day" ? "is-on" : ""} onClick={() => setChartBy("day")} disabled={noDays} title={noDays ? "No day-by-day sales in these dates" : ""}>Date wise</button>
             <button type="button" className={chartView === "month" ? "is-on" : ""} onClick={() => setChartBy("month")}>Monthly</button>
           </div>
+          {dl("performance", "sales performance")}
         </header>
         <div className="nx-chart">
           <ResponsiveContainer width="100%" height={380}>
@@ -360,7 +502,7 @@ export default function NutanixDashboard({ token, onExpired }) {
 
       <div className="nx-row is-two">
         <section className="nx-card">
-          <header className="nx-card-head"><h3>Payment Methods <small>{payments.length ? `${methodName(payments[0].method)} ${pct(payments[0].sales, payTotal)}` : ""}</small></h3></header>
+          <header className="nx-card-head"><h3>Payment Methods <small>{payments.length ? `${methodName(payments[0].method)} ${pct(payments[0].sales, payTotal)}` : ""}</small></h3>{dl("payments", "payment methods")}</header>
           {!payments.length ? <p className="nx-empty-card">How each sale was paid (UPI, Vend Tokens, Pluxee card) comes from the Payment Gateway column of the Wendor Transactions Log.</p> : <div className="nx-pay">
             <ResponsiveContainer width="100%" height={250}>
               <PieChart>
@@ -385,7 +527,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           </div>}
         </section>
         <section className="nx-card nx-table-card">
-          <header className="nx-card-head"><h3>Payment Methods by Day <small>₹</small></h3></header>
+          <header className="nx-card-head"><h3>Payment Methods by Day <small>₹</small></h3>{dl("payDays", "payments by day")}</header>
           {!payDays.length ? <p className="nx-empty-card">Day-by-day payments come from the Wendor Transactions Log.</p> : (
             <div className="nx-table-wrap nx-pay-days">
               <table className="nx-table">
@@ -404,7 +546,7 @@ export default function NutanixDashboard({ token, onExpired }) {
       </div>
 
       <section className="nx-card">
-        <header className="nx-card-head"><h3>Sales by Machine <small>{!anyCash && sold.length ? "all cashless · " : ""}{data ? (data.range.from === data.range.to ? dateLabel(data.range.from) : `${dateLabel(data.range.from)} – ${dateLabel(data.range.to)}`) : ""}</small></h3></header>
+        <header className="nx-card-head"><h3>Sales by Machine <small>{!anyCash && sold.length ? "all cashless · " : ""}{data ? (data.range.from === data.range.to ? dateLabel(data.range.from) : `${dateLabel(data.range.from)} – ${dateLabel(data.range.to)}`) : ""}</small></h3>{dl("byMachine", "sales by machine")}</header>
         <div className="nx-table-wrap is-wide">
           <table className="nx-table nx-sbm">
             <thead>
@@ -457,6 +599,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           more={machines.length > 5 ? "View More Machines" : ""}
           showing={more.machines}
           onMore={() => setMore((m) => ({ ...m, machines: !m.machines }))}
+          download={dl("topMachines", "top machines")}
         />
         <TopTable
           title="Top Selling Products"
@@ -466,9 +609,10 @@ export default function NutanixDashboard({ token, onExpired }) {
           more={products.length > 5 ? "View Top 20 Products" : ""}
           showing={more.products}
           onMore={() => setMore((m) => ({ ...m, products: !m.products }))}
+          download={dl("topProducts", "top products")}
         />
         <section className="nx-card">
-          <header className="nx-card-head"><h3>Machine Performance</h3></header>
+          <header className="nx-card-head"><h3>Machine Performance</h3>{dl("machinePerf", "machine performance")}</header>
           {okOrders + failOrders === 0 ? <p className="nx-empty-card">Successful and failed vends come from the Transactions Log.</p> : <>
           <ResponsiveContainer width="100%" height={330}>
             <PieChart>
@@ -492,7 +636,7 @@ export default function NutanixDashboard({ token, onExpired }) {
 
       <div className="nx-row">
         <section className="nx-card">
-          <header className="nx-card-head"><h3>Beverages vs Snacks</h3></header>
+          <header className="nx-card-head"><h3>Beverages vs Snacks</h3>{dl("kinds", "beverages vs snacks")}</header>
           <ResponsiveContainer width="100%" height={240}>
             <PieChart>
               <Tooltip {...TIP} formatter={(v, n) => [`${inr(v, 2)} (${pct(v, kindTotal)})`, n]} />
@@ -521,6 +665,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           more={beverages.length > 5 ? "View Top 15 Beverages" : ""}
           showing={more.beverage}
           onMore={() => setMore((m) => ({ ...m, beverage: !m.beverage }))}
+          download={dl("beverages", "top beverages")}
         />
         <TopTable
           title="Top Selling Snacks"
@@ -530,13 +675,14 @@ export default function NutanixDashboard({ token, onExpired }) {
           more={snacks.length > 5 ? "View Top 15 Snacks" : ""}
           showing={more.snack}
           onMore={() => setMore((m) => ({ ...m, snack: !m.snack }))}
+          download={dl("snacks", "top snacks")}
         />
       </div>
 
       <section className="nx-card">
         <header className="nx-card-head nx-sbp-head">
           <h3>Peak Hours <small>{hasHours && peakHour ? `busiest: ${hourLabel(peakHour.hour)}` : ""}</small></h3>
-          {hasHours && peakPills}
+          <div className="nx-sbp-tools">{hasHours && peakPills}{dl("peakHours", "peak hours")}</div>
         </header>
         {!hasHours ? <p className="nx-empty-card">Peak hours come from the time of each sale, in the Wendor Transactions Log (CSV). Upload it to see the busiest hours, day by day.</p> : <>
           <ResponsiveContainer width="100%" height={230}>
@@ -578,7 +724,7 @@ export default function NutanixDashboard({ token, onExpired }) {
         <section className="nx-card">
           <header className="nx-card-head nx-sbp-head">
             <h3>Peak Days <small>{salesDays.length && bestWeekday.value ? `busiest: ${bestWeekday.name}` : ""}</small></h3>
-            {salesDays.length > 0 && peakPills}
+            <div className="nx-sbp-tools">{salesDays.length > 0 && peakPills}{dl("peakDays", "peak days")}</div>
           </header>
           {!salesDays.length ? <p className="nx-empty-card">Peak days come from day-by-day sales, in the Wendor Transactions Log (CSV).</p> : <>
             <ResponsiveContainer width="100%" height={240}>
@@ -596,7 +742,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           </>}
         </section>
         <section className="nx-card nx-table-card">
-          <header className="nx-card-head"><h3>Busiest Days</h3></header>
+          <header className="nx-card-head"><h3>Busiest Days</h3>{dl("busiest", "busiest days")}</header>
           {!topDays.length ? <p className="nx-empty-card">Day-by-day sales come from the Wendor Transactions Log (CSV).</p> : (
             <div className="nx-table-wrap">
               <table className="nx-table">
@@ -624,6 +770,7 @@ export default function NutanixDashboard({ token, onExpired }) {
               <button type="button" className={topView === "day" ? "is-on" : ""} onClick={() => setTopBy("day")} disabled={noDays} title={noDays ? "No day-by-day sales in these dates" : ""}>Date wise</button>
               <button type="button" className={topView === "month" ? "is-on" : ""} onClick={() => setTopBy("month")}>Monthly</button>
             </div>
+            {dl("top15", "top 15 beverages and snacks")}
           </div>
         </header>
         {[["Beverages", beverages.slice(0, 15)], ["Snacks", snacks.slice(0, 15)]].map(([title, list]) => {
@@ -679,6 +826,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             <div className="nx-pills is-small">
               {[["all", "All"], ["beverage", "Beverages"], ["snack", "Snacks"]].map(([v, l]) => <button key={v} type="button" className={productKind === v ? "is-on" : ""} onClick={() => setProductKind(v)}>{l}</button>)}
             </div>
+            {dl("allProducts", "sales by product")}
           </div>
         </header>
         <div className="nx-table-wrap is-wide">
@@ -719,6 +867,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             <button type="button" className={gridView === "day" ? "is-on" : ""} onClick={() => setGridBy("day")} disabled={noDays}>Date wise</button>
             <button type="button" className={gridView === "month" ? "is-on" : ""} onClick={() => setGridBy("month")}>Monthly</button>
           </div>
+          {dl("machineGrid", "machines by date")}
         </header>
         <div className="nx-table-wrap is-wide">
           <table className="nx-table nx-grid">
