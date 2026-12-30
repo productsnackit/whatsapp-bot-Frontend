@@ -4,7 +4,7 @@ import { downloadExcel } from "./nxExcel.js";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 /* Nutanix dashboard: Nutanix's machines on their own (not in Live Stock / Sale Data), laid out like
-   the vNetra business dashboard. Filled by uploading the Wendor Transactions Log (CSV) (the scheduled
+   a business dashboard. Filled by uploading the Transactions Log (CSV) (the scheduled
    report emails). See nutanixDashboard.js on the server. */
 
 const API = axios.create({ baseURL: "https://whatsapp-bot-backend-b3nb.onrender.com" });
@@ -16,6 +16,8 @@ const FAIL = "#4a4438";
 const COMBO = "#8a7440";
 const PRESETS = [["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 days"], ["9d", "Last 9 days"], ["month", "This month"], ["last", "Last month"], ["30d", "Last 30 days"], ["custom", "Custom"]];
 
+// Other companies' names (the report software) are never shown on this dashboard.
+const hideNames = (text) => String(text ?? "").replace(/\s*\((?:wendor|vnetra|vendekin)\)/gi, "").replace(/[\s_-]*\b(?:wendor|vnetra|vendekin)\b[\s_-]*/gi, " ").replace(/\s{2,}/g, " ").trim();
 const istToday = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 const addDays = (date, days) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
 function rangeFor(preset, today) {
@@ -119,7 +121,7 @@ export default function NutanixDashboard({ token, onExpired }) {
   const [topMeasure, setTopMeasure] = useState("sales");
   const [peakMeasure, setPeakMeasure] = useState("sales");
   const fileInput = useRef(null);
-  // vNetra's report emails (Gmail): status and "Check email now".
+  // The report emails (Gmail): status and "Check email now".
   const [mail, setMail] = useState(null);
   const [mailBusy, setMailBusy] = useState(false);
 
@@ -437,24 +439,24 @@ export default function NutanixDashboard({ token, onExpired }) {
           </span>}
           <button type="button" className="nx-icon-btn" title="Refresh" onClick={load} disabled={loading}>⟳</button>
           <button type="button" className="nx-dl-all" onClick={() => download("all", "dashboard")} disabled={!data || Boolean(dlBusy)} title="Every card in one Excel file, one sheet each">{dlBusy === "all" ? "Making Excel…" : "⬇ Download all (Excel)"}</button>
-          <button type="button" className="nx-upload" onClick={() => fileInput.current?.click()} disabled={uploading}>{uploading ? "Reading…" : "⬆ Upload Wendor report"}</button>
+          <button type="button" className="nx-upload" onClick={() => fileInput.current?.click()} disabled={uploading}>{uploading ? "Reading…" : "⬆ Upload report"}</button>
           <input ref={fileInput} type="file" accept=".pdf,.xlsx,.xls,.csv" multiple hidden onChange={(e) => upload([...e.target.files])} />
         </div>
       </div>
 
       {mail && <div className={`nx-mail ${mail.configured ? (mail.last_error ? "is-bad" : "is-on") : ""}`}>
         <span>📧 {mail.configured
-          ? <>Reports from email <b>{mail.address}</b>{mail.last_check ? ` · checked ${new Date(mail.last_check).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : " · not checked yet"}{mail.files?.[0] ? ` · last: ${mail.files[0].file_name}${mail.files[0].status === "failed" ? " (couldn't read)" : ""}` : ""}{mail.last_error ? <b className="nx-mail-err"> · {mail.last_error}</b> : null}</>
-          : <>Email not connected yet: vNetra's daily report emails will load here by themselves once the Gmail app password is set on Render.</>}</span>
+          ? <>Reports from email <b>{mail.address}</b>{mail.last_check ? ` · checked ${new Date(mail.last_check).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : " · not checked yet"}{mail.files?.[0] ? ` · last: ${hideNames(mail.files[0].file_name)}${mail.files[0].status === "failed" ? " (couldn't read)" : ""}` : ""}{mail.last_error ? <b className="nx-mail-err"> · {mail.last_error}</b> : null}</>
+          : <>Email not connected yet: the daily report emails will load here by themselves once the Gmail app password is set on Render.</>}</span>
         {mail.configured && <button type="button" className="nx-dl" onClick={checkMail} disabled={mailBusy}>{mailBusy ? "Checking…" : "Check email now"}</button>}
       </div>}
       {error && <div className="nx-alert is-error">{error}</div>}
       {notice && <div className="nx-alert">{notice}</div>}
       {notYet && <div className="nx-alert is-wait">
-        <span>⏳ {notYet.all ? <>Nothing uploaded for {data.range.from === data.range.to ? dateLabel(data.range.from) : "these dates"} yet.</> : <>Some of these dates aren’t uploaded yet.</>} Sales are uploaded up to <b>{dateLabel(notYet.upTo)}</b>. Upload the Wendor Transactions Log that covers {data.range.from === data.range.to && data.range.to === istToday() ? "today" : "these dates"} to see them.</span>
+        <span>⏳ {notYet.all ? <>Nothing uploaded for {data.range.from === data.range.to ? dateLabel(data.range.from) : "these dates"} yet.</> : <>Some of these dates aren’t uploaded yet.</>} Sales are uploaded up to <b>{dateLabel(notYet.upTo)}</b>. Upload the Transactions Log that covers {data.range.from === data.range.to && data.range.to === istToday() ? "today" : "these dates"} to see them.</span>
         {notYet.all && <button type="button" className="nx-alert-btn" onClick={() => { setCustom({ from: notYet.upTo, to: notYet.upTo }); setPreset("custom"); }}>Show {dateLabel(notYet.upTo)}</button>}
       </div>}
-      {data && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. Upload a Wendor report from the scheduled report email (the Transactions Log CSV for day-by-day and hourly figures, and the Sales By Machine / Sales By Product PDFs) with <b>⬆ Upload Wendor report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
+      {data && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. Upload a report from the scheduled report email (the Transactions Log CSV for day-by-day and hourly figures, and the Sales By Machine / Sales By Product PDFs) with <b>⬆ Upload report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
 
       <section className="nx-card nx-strip">
         <div className="nx-pills">
@@ -531,7 +533,7 @@ export default function NutanixDashboard({ token, onExpired }) {
       <div className="nx-row is-two">
         <section className="nx-card">
           <header className="nx-card-head"><h3>Payment Methods <small>{payments.length ? `${methodName(payments[0].method)} ${pct(payments[0].sales, payTotal)}` : ""}</small></h3>{dl("payments", "payment methods")}</header>
-          {!payments.length ? <p className="nx-empty-card">How each sale was paid (UPI, Vend Tokens, Pluxee card) comes from the Payment Gateway column of the Wendor Transactions Log.</p> : <div className="nx-pay">
+          {!payments.length ? <p className="nx-empty-card">How each sale was paid (UPI, Vend Tokens, Pluxee card) comes from the Payment Gateway column of the Transactions Log.</p> : <div className="nx-pay">
             <ResponsiveContainer width="100%" height={250}>
               <PieChart>
                 <Tooltip {...TIP} formatter={(v, n) => [`${inr(v, 2)} (${pct(v, payTotal)})`, n]} />
@@ -556,7 +558,7 @@ export default function NutanixDashboard({ token, onExpired }) {
         </section>
         <section className="nx-card nx-table-card">
           <header className="nx-card-head"><h3>Payment Methods by Day <small>₹</small></h3>{dl("payDays", "payments by day")}</header>
-          {!payDays.length ? <p className="nx-empty-card">Day-by-day payments come from the Wendor Transactions Log.</p> : (
+          {!payDays.length ? <p className="nx-empty-card">Day-by-day payments come from the Transactions Log.</p> : (
             <div className="nx-table-wrap nx-pay-days">
               <table className="nx-table">
                 <thead><tr><th>Date</th>{payMethods.map((m) => <th key={m} className="is-num">{methodName(m)}</th>)}<th className="is-num">Total</th></tr></thead>
@@ -712,7 +714,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           <h3>Peak Hours <small>{hasHours && peakHour ? `busiest: ${hourLabel(peakHour.hour)}` : ""}</small></h3>
           <div className="nx-sbp-tools">{hasHours && peakPills}{dl("peakHours", "peak hours")}</div>
         </header>
-        {!hasHours ? <p className="nx-empty-card">Peak hours come from the time of each sale, in the Wendor Transactions Log (CSV). Upload it to see the busiest hours, day by day.</p> : <>
+        {!hasHours ? <p className="nx-empty-card">Peak hours come from the time of each sale, in the Transactions Log (CSV). Upload it to see the busiest hours, day by day.</p> : <>
           <ResponsiveContainer width="100%" height={230}>
             <BarChart data={hourBars} margin={{ top: 22, right: 8, left: 8, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="#2a2723" />
@@ -754,7 +756,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             <h3>Peak Days <small>{salesDays.length && bestWeekday.value ? `busiest: ${bestWeekday.name}` : ""}</small></h3>
             <div className="nx-sbp-tools">{salesDays.length > 0 && peakPills}{dl("peakDays", "peak days")}</div>
           </header>
-          {!salesDays.length ? <p className="nx-empty-card">Peak days come from day-by-day sales, in the Wendor Transactions Log (CSV).</p> : <>
+          {!salesDays.length ? <p className="nx-empty-card">Peak days come from day-by-day sales, in the Transactions Log (CSV).</p> : <>
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={weekdays} margin={{ top: 22, right: 8, left: 8, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="#2a2723" />
@@ -771,7 +773,7 @@ export default function NutanixDashboard({ token, onExpired }) {
         </section>
         <section className="nx-card nx-table-card">
           <header className="nx-card-head"><h3>Busiest Days</h3>{dl("busiest", "busiest days")}</header>
-          {!topDays.length ? <p className="nx-empty-card">Day-by-day sales come from the Wendor Transactions Log (CSV).</p> : (
+          {!topDays.length ? <p className="nx-empty-card">Day-by-day sales come from the Transactions Log (CSV).</p> : (
             <div className="nx-table-wrap">
               <table className="nx-table">
                 <thead><tr><th>#</th><th>Date</th><th>Day</th><th className="is-num">Orders</th><th className="is-num">Sales(₹)</th></tr></thead>
@@ -934,7 +936,7 @@ export default function NutanixDashboard({ token, onExpired }) {
       </section>
 
       {data?.uploads?.length > 0 && <p className="nx-uploads">
-        Last upload: {data.uploads[0].report === "sales_by_product" ? "Sales By Product" : data.uploads[0].report === "sales_by_machine" ? "Sales By Machine" : "Transactions"} · {data.uploads[0].file_name || "report"} ({data.uploads[0].day_from === data.uploads[0].day_to ? dateLabel(data.uploads[0].day_from) : `${dateLabel(data.uploads[0].day_from)} – ${dateLabel(data.uploads[0].day_to)}`}) by {data.uploads[0].uploaded_by || "—"}, {new Date(data.uploads[0].uploaded_at).toLocaleString("en-IN")}
+        Last upload: {data.uploads[0].report === "sales_by_product" ? "Sales By Product" : data.uploads[0].report === "sales_by_machine" ? "Sales By Machine" : "Transactions"} · {hideNames(data.uploads[0].file_name) || "report"} ({data.uploads[0].day_from === data.uploads[0].day_to ? dateLabel(data.uploads[0].day_from) : `${dateLabel(data.uploads[0].day_from)} – ${dateLabel(data.uploads[0].day_to)}`}) by {hideNames(data.uploads[0].uploaded_by) || "—"}, {new Date(data.uploads[0].uploaded_at).toLocaleString("en-IN")}
         {data.range.last && <> · Day-by-day sales up to {dateLabel(data.range.last)}</>}
         {data.range.totals_last && <> · Machine totals up to {dateLabel(data.range.totals_last)}</>}
       </p>}
