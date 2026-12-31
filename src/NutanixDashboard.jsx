@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { downloadExcel } from "./nxExcel.js";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -100,6 +100,17 @@ function TopTable({ title, columns, rows, empty, more, onMore, showing, download
   );
 }
 
+// Keeps the last few date ranges' numbers in the browser (for an instant start next time).
+function savePage(key, value) {
+  try {
+    const keys = JSON.parse(localStorage.getItem("nx-page-keys") || "[]").filter((k) => k !== key);
+    keys.unshift(key);
+    for (const old of keys.splice(4)) localStorage.removeItem(old);
+    localStorage.setItem(key, JSON.stringify(value));
+    localStorage.setItem("nx-page-keys", JSON.stringify(keys));
+  } catch { /* browser storage full: just skip */ }
+}
+
 export default function NutanixDashboard({ token, onExpired }) {
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
   // Last month first: the monthly reports (Sales By Machine) cover whole months.
@@ -130,8 +141,13 @@ export default function NutanixDashboard({ token, onExpired }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+    // The last numbers seen for these dates show at once; the fresh ones replace them when they come.
+    const cacheKey = `nx-page:${range.from}|${range.to}`;
+    try { const saved = JSON.parse(localStorage.getItem(cacheKey) || "null"); if (saved) setData(saved); } catch { /* nothing saved */ }
     try {
-      setData((await API.get("/nutanix/overview", { headers, params: range })).data);
+      const fresh = (await API.get("/nutanix/overview", { headers, params: range })).data;
+      setData(fresh);
+      savePage(cacheKey, fresh);
     } catch (err) {
       if (err.response?.status === 401 && onExpired) { onExpired(); return; }
       setError(err.response?.data?.error || "Could not load the Nutanix dashboard");
@@ -240,7 +256,9 @@ export default function NutanixDashboard({ token, onExpired }) {
   // Sales by Product: every product, searchable, beverages / snacks.
   const productSales = products.reduce((x, p) => x + p.sales, 0);
   const productMax = Math.max(1, ...products.map((p) => p.sales));
-  const find = productFind.trim().toLowerCase();
+  // Typing in the product search stays smooth: the list follows a moment later.
+  const deferredFind = useDeferredValue(productFind);
+  const find = deferredFind.trim().toLowerCase();
   const productRows = products.filter((p) => (productKind === "all" || p.kind === productKind) && (!find || `${p.name} ${p.brand || ""} ${p.code || ""}`.toLowerCase().includes(find)));
   const productShown = allProducts ? productRows : productRows.slice(0, 25);
   // Top 15 beverages and snacks, date wise or month wise.
@@ -455,7 +473,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             <span>to</span>
             <input type="date" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
           </span>}
-          <button type="button" className="nx-icon-btn" title="Refresh" onClick={load} disabled={loading}>⟳</button>
+          <button type="button" className={`nx-icon-btn${loading ? " is-spinning" : ""}`} title={loading ? "Updating…" : "Refresh"} onClick={load} disabled={loading}>⟳</button>
           <button type="button" className="nx-dl-all" onClick={() => download("all", "dashboard")} disabled={!data || Boolean(dlBusy)} title="Every card in one Excel file, one sheet each">{dlBusy === "all" ? "Making Excel…" : "⬇ Download all (Excel)"}</button>
           <button type="button" className="nx-upload" onClick={() => fileInput.current?.click()} disabled={uploading}>{uploading ? "Reading…" : "⬆ Upload report"}</button>
           <input ref={fileInput} type="file" accept=".pdf,.xlsx,.xls,.csv" multiple hidden onChange={(e) => upload([...e.target.files])} />
@@ -551,8 +569,8 @@ export default function NutanixDashboard({ token, onExpired }) {
               <YAxis tick={{ fontSize: 12, fill: "#9a937f" }} tickLine={false} axisLine={false} width={70} />
               <Tooltip content={<ChartTip />} cursor={{ fill: "rgba(242,201,76,0.07)" }} />
               <Legend verticalAlign="top" align="right" iconType="square" wrapperStyle={{ fontSize: 13, paddingBottom: 8, color: "#c9c1aa" }} />
-              <Bar dataKey="cash" name="Cash" stackId="s" fill={LIGHT} maxBarSize={56} />
-              <Bar dataKey="cashless" name="Cashless" stackId="s" fill={BLUE} maxBarSize={56}>
+              <Bar dataKey="cash" name="Cash" stackId="s" fill={LIGHT} maxBarSize={56} isAnimationActive={false} />
+              <Bar dataKey="cashless" name="Cashless" stackId="s" fill={BLUE} maxBarSize={56} isAnimationActive={false}>
                 {!tooManyLabels && <LabelList dataKey="total" position="top" formatter={(v) => (v ? money(v) : "")} style={{ fontSize: 11, fill: "#f6e7b0", fontWeight: 600 }} />}
               </Bar>
             </BarChart>

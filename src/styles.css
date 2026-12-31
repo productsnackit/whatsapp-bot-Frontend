@@ -6462,6 +6462,8 @@ html.theme-barbie .lc-head, html.theme-barbie .lc-avatar, html.theme-barbie .lt-
 .nx-upload { border: 0; border-radius: 10px; background: var(--nx-grad); color: #0a0a0b; font-weight: 700; letter-spacing: 0.03em; padding: 11px 16px; cursor: pointer; box-shadow: 0 6px 20px rgba(242, 201, 76, 0.25); }
 .nx-upload:hover { filter: brightness(1.06); }
 .nx-upload:disabled, .nx-icon-btn:disabled { opacity: 0.6; cursor: wait; }
+.nx-icon-btn.is-spinning { animation: nx-spin 0.9s linear infinite; opacity: 1; }
+@keyframes nx-spin { to { transform: rotate(360deg); } }
 .nx-alert { background: rgba(242, 201, 76, 0.08); border: 1px solid var(--nx-line); color: var(--nx-soft); border-radius: 12px; padding: 11px 14px; font-size: 14px; }
 .nx-alert b { color: var(--nx-gold); }
 .nx-alert.is-error { background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.3); color: #fca5a5; }
