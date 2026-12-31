@@ -7296,3 +7296,15 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 .nx-check-sum .is-bad b { color: #f0a08a; }
 .nx-check tr.is-off td { background: rgba(231, 111, 81, 0.06); }
 .nx-off { color: #f0a08a; }
+
+/* Nutanix dashboard logins (owner only) */
+.nx-users { display: grid; gap: 12px; }
+.nx-users-add { display: flex; gap: 10px; flex-wrap: wrap; }
+.nx-users-add input { flex: 1 1 200px; border: 1px solid var(--nx-line); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px; background: var(--nx-card2); color: var(--nx-ivory); }
+.nx-users-new { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--nx-gold2); border-radius: 12px; background: rgba(242, 201, 76, 0.06); font-size: 14px; }
+.nx-users-new pre { margin: 8px 0 6px; padding: 10px 12px; border-radius: 8px; background: #0e0e10; color: var(--nx-ivory); font-size: 13px; white-space: pre-wrap; user-select: all; }
+.nx-users-new small { color: var(--nx-muted); }
+.nx-users-new-actions { display: flex; gap: 8px; align-items: flex-start; }
+.nx-users-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.nx-dl.is-danger { color: #f19a8e; border-color: rgba(241, 154, 142, 0.35); }
+.nx-dl-all.is-on { background: var(--nx-grad); color: #0a0a0b; }

@@ -785,6 +785,13 @@ export default function App() {
   ========================================================================= */
   // After a password or WhatsApp-code login: remember who it is and open their first page.
   const finishLogin = (res) => {
+      // People from Nutanix: their dashboard on its own link (NutanixApp.jsx).
+      if (res.data.role === "nutanix") {
+        localStorage.setItem("nutanixToken", res.data.token);
+        localStorage.setItem("nutanixTokenName", res.data.name || res.data.username || "");
+        window.location.href = "/?nutanix";
+        return;
+      }
       // Refillers get their own simple app (RefillerApp.jsx, chosen in main.jsx).
       if (res.data.role === "refiller") {
         localStorage.setItem("token", res.data.token);

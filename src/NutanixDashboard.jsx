@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { downloadExcel } from "./nxExcel.js";
+import NutanixUsers from "./NutanixUsers.jsx";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 /* Nutanix dashboard: Nutanix's machines on their own (not in Live Stock / Sale Data), laid out like
@@ -132,6 +133,7 @@ export default function NutanixDashboard({ token, onExpired }) {
   const [topMeasure, setTopMeasure] = useState("sales");
   const [peakMeasure, setPeakMeasure] = useState("sales");
   const [checkAll, setCheckAll] = useState(false);
+  const [showUsers, setShowUsers] = useState(false);
   const fileInput = useRef(null);
   // The report emails (Gmail): status and "Check email now".
   const [mail, setMail] = useState(null);
@@ -478,11 +480,13 @@ export default function NutanixDashboard({ token, onExpired }) {
           </span>}
           <button type="button" className={`nx-icon-btn${loading ? " is-spinning" : ""}`} title={loading ? "Updating…" : "Refresh"} onClick={load} disabled={loading}>⟳</button>
           <button type="button" className="nx-dl-all" onClick={() => download("all", "dashboard")} disabled={!data || Boolean(dlBusy)} title="Every card in one Excel file, one sheet each">{dlBusy === "all" ? "Making Excel…" : "⬇ Download all (Excel)"}</button>
+          {manage && <button type="button" className={`nx-dl-all${showUsers ? " is-on" : ""}`} onClick={() => setShowUsers((v) => !v)} title="Who can log in to this dashboard">👥 Logins</button>}
           {manage && <button type="button" className="nx-upload" onClick={() => fileInput.current?.click()} disabled={uploading}>{uploading ? "Reading…" : "⬆ Upload report"}</button>}
           {manage && <input ref={fileInput} type="file" accept=".pdf,.xlsx,.xls,.csv" multiple hidden onChange={(e) => upload([...e.target.files])} />}
         </div>
       </div>
 
+      {manage && showUsers && <NutanixUsers headers={headers} onClose={() => setShowUsers(false)} />}
       {manage && mail && <div className={`nx-mail ${mail.configured ? (mail.last_error ? "is-bad" : "is-on") : ""}`}>
         <span>📧 {mail.configured
           ? <>Reports from email <b>{mail.address}</b>{mail.last_check ? ` · checked ${new Date(mail.last_check).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : " · not checked yet"}{mail.files?.[0] ? ` · last: ${hideNames(mail.files[0].file_name)}${mail.files[0].status === "failed" ? " (couldn't read)" : ""}` : ""}{mail.duplicates ? ` · ${mail.duplicates} repeated file${mail.duplicates === 1 ? "" : "s"} skipped this week` : ""}{mail.last_error ? <b className="nx-mail-err"> · {mail.last_error}</b> : null}</>
