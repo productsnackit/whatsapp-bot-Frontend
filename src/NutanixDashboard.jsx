@@ -157,7 +157,8 @@ export default function NutanixDashboard({ token, onExpired }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [headers, range.from, range.to, onExpired]);
   useEffect(() => { const timer = setTimeout(load, 0); return () => clearTimeout(timer); }, [load]);
-  useEffect(() => { API.get("/nutanix/mail", { headers }).then((r) => setMail(r.data)).catch(() => {}); }, [headers]);
+  const isOwner = Boolean(data?.manage);
+  useEffect(() => { if (isOwner) API.get("/nutanix/mail", { headers }).then((r) => setMail(r.data)).catch(() => {}); }, [headers, isOwner]);
   const [mailFiles, setMailFiles] = useState(false);
   const checkMail = async (retry = false) => {
     setMailBusy(true);
@@ -216,6 +217,8 @@ export default function NutanixDashboard({ token, onExpired }) {
     }
   };
 
+  // Uploads, the report email, the summary check and product types: only the owner sees them.
+  const manage = Boolean(data?.manage);
   const t = data?.totals;
   const s = data?.summary?.[period];
   const hasStrip = Boolean(data?.range.last);
@@ -438,7 +441,7 @@ export default function NutanixDashboard({ token, onExpired }) {
     setDlBusy(key);
     try {
       const keys = key === "all" ? Object.keys(SHEETS) : [key];
-      const sheets = keys.flatMap((k) => [].concat(SHEETS[k]()));
+      const sheets = keys.flatMap((k) => [].concat(SHEETS[k]())).filter(Boolean);
       const span = data ? (data.range.from === data.range.to ? data.range.from : `${data.range.from} to ${data.range.to}`) : "";
       await downloadExcel(`Nutanix ${fileTitle} ${span}`, sheets);
     } catch (err) {
@@ -475,12 +478,12 @@ export default function NutanixDashboard({ token, onExpired }) {
           </span>}
           <button type="button" className={`nx-icon-btn${loading ? " is-spinning" : ""}`} title={loading ? "Updating…" : "Refresh"} onClick={load} disabled={loading}>⟳</button>
           <button type="button" className="nx-dl-all" onClick={() => download("all", "dashboard")} disabled={!data || Boolean(dlBusy)} title="Every card in one Excel file, one sheet each">{dlBusy === "all" ? "Making Excel…" : "⬇ Download all (Excel)"}</button>
-          <button type="button" className="nx-upload" onClick={() => fileInput.current?.click()} disabled={uploading}>{uploading ? "Reading…" : "⬆ Upload report"}</button>
-          <input ref={fileInput} type="file" accept=".pdf,.xlsx,.xls,.csv" multiple hidden onChange={(e) => upload([...e.target.files])} />
+          {manage && <button type="button" className="nx-upload" onClick={() => fileInput.current?.click()} disabled={uploading}>{uploading ? "Reading…" : "⬆ Upload report"}</button>}
+          {manage && <input ref={fileInput} type="file" accept=".pdf,.xlsx,.xls,.csv" multiple hidden onChange={(e) => upload([...e.target.files])} />}
         </div>
       </div>
 
-      {mail && <div className={`nx-mail ${mail.configured ? (mail.last_error ? "is-bad" : "is-on") : ""}`}>
+      {manage && mail && <div className={`nx-mail ${mail.configured ? (mail.last_error ? "is-bad" : "is-on") : ""}`}>
         <span>📧 {mail.configured
           ? <>Reports from email <b>{mail.address}</b>{mail.last_check ? ` · checked ${new Date(mail.last_check).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : " · not checked yet"}{mail.files?.[0] ? ` · last: ${hideNames(mail.files[0].file_name)}${mail.files[0].status === "failed" ? " (couldn't read)" : ""}` : ""}{mail.duplicates ? ` · ${mail.duplicates} repeated file${mail.duplicates === 1 ? "" : "s"} skipped this week` : ""}{mail.last_error ? <b className="nx-mail-err"> · {mail.last_error}</b> : null}</>
           : <>Email not connected yet: the daily report emails will load here by themselves once the Gmail app password is set on Render.</>}</span>
@@ -503,10 +506,11 @@ export default function NutanixDashboard({ token, onExpired }) {
       {error && <div className="nx-alert is-error">{error}</div>}
       {notice && <div className="nx-alert">{notice}</div>}
       {notYet && <div className="nx-alert is-wait">
-        <span>⏳ {notYet.all ? <>Nothing uploaded for {data.range.from === data.range.to ? dateLabel(data.range.from) : "these dates"} yet.</> : <>Some of these dates aren’t uploaded yet.</>} Sales are uploaded up to <b>{dateLabel(notYet.upTo)}</b>. Upload the Transactions Log that covers {data.range.from === data.range.to && data.range.to === istToday() ? "today" : "these dates"} to see them.</span>
+        <span>⏳ {notYet.all ? <>{manage ? "Nothing uploaded" : "No sales in yet"} for {data.range.from === data.range.to ? dateLabel(data.range.from) : "these dates"} yet.</> : <>Some of these dates aren’t uploaded yet.</>} Sales are uploaded up to <b>{dateLabel(notYet.upTo)}</b>.{manage ? <> Upload the Transactions Log that covers {data.range.from === data.range.to && data.range.to === istToday() ? "today" : "these dates"} to see them.</> : " They'll show here once they come in."}</span>
         {notYet.all && <button type="button" className="nx-alert-btn" onClick={() => { setCustom({ from: notYet.upTo, to: notYet.upTo }); setPreset("custom"); }}>Show {dateLabel(notYet.upTo)}</button>}
       </div>}
-      {data && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. Upload a report from the scheduled report email (the Transactions Log CSV for day-by-day and hourly figures, and the Sales By Machine / Sales By Product PDFs) with <b>⬆ Upload report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
+      {data && !manage && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. They’ll show here once they come in.</div>}
+      {data && manage && !data.range.last && !data.range.totals_last && <div className="nx-alert">No sales yet. Upload a report from the scheduled report email (the Transactions Log CSV for day-by-day and hourly figures, and the Sales By Machine / Sales By Product PDFs) with <b>⬆ Upload report</b>. If the report has other machines too, only the machines named “Nutanix …” are kept.</div>}
 
       <section className="nx-card nx-strip">
         <div className="nx-pills">
@@ -519,7 +523,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           const word = period === "weekly" ? "7 days" : "30 days";
           return fresh ? `Last ${word}'` : `${word} to ${s?.to ? shortDay(s.to) : "—"}`;
         })()} summary:</span>
-        {!hasStrip ? <span className="nx-muted">Comes from the day-by-day (transactions) report, once it is uploaded.</span> : <>
+        {!hasStrip ? <span className="nx-muted">{manage ? "Comes from the day-by-day (transactions) report, once it is uploaded." : "Shows once day-by-day sales are in."}</span> : <>
         <span>Sales <b>{inr(s?.sales)}</b></span>
         {s?.change != null && <span className={`nx-chip ${s.change >= 0 ? "is-up" : "is-down"}`}>{s.change >= 0 ? "↗" : "↘"} {s.change >= 0 ? "+" : ""}{s.change}%</span>}
         <span className="nx-sep">Txns <b>{num(s?.orders)}</b></span>
@@ -580,7 +584,7 @@ export default function NutanixDashboard({ token, onExpired }) {
         {totalsNote && <p className="nx-note">{totalsNote}</p>}
       </section>
 
-      {check && <section className="nx-card nx-check">
+      {manage && check && <section className="nx-card nx-check">
         <header className="nx-card-head nx-sbp-head">
           <h3>Check against the daily summary report <small>{dateLabel(check.from)} – {dateLabel(check.to)}</small></h3>
           <div className="nx-sbp-tools">
@@ -801,7 +805,7 @@ export default function NutanixDashboard({ token, onExpired }) {
           <h3>Peak Hours <small>{hasHours && peakHour ? `busiest: ${hourLabel(peakHour.hour)}` : ""}</small></h3>
           <div className="nx-sbp-tools">{hasHours && peakPills}{dl("peakHours", "peak hours")}</div>
         </header>
-        {!hasHours ? <p className="nx-empty-card">Peak hours come from the time of each sale, in the Transactions Log (CSV). Upload it to see the busiest hours, day by day.</p> : <>
+        {!hasHours ? <p className="nx-empty-card">{manage ? "Peak hours come from the time of each sale, in the Transactions Log (CSV). Upload it to see the busiest hours, day by day." : "Peak hours show once day-by-day sales are in."}</p> : <>
           <ResponsiveContainer width="100%" height={230}>
             <BarChart data={hourBars} margin={{ top: 22, right: 8, left: 8, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="#2a2723" />
@@ -932,7 +936,7 @@ export default function NutanixDashboard({ token, onExpired }) {
             </div>
           );
         })}
-        {noDays && <p className="nx-note">Only month totals in these dates (Sales By Product report), so it shows month wise. Date wise fills in once day-by-day sales (the Transactions Log) are uploaded.</p>}
+        {noDays && <p className="nx-note">Only month totals in these dates (Sales By Product report), so it shows month wise. Date wise fills in once day-by-day sales are in.</p>}
       </section>}
 
       {products.length > 0 && <section className="nx-card">
@@ -959,10 +963,10 @@ export default function NutanixDashboard({ token, onExpired }) {
                   <td>{p.brand || "—"}</td>
                   <td className="nx-muted">{p.code || "—"}</td>
                   <td>
-                    <select className={`nx-type is-${p.kind}`} value={p.kind} onChange={(e) => setProductType(p.key, e.target.value)} title={p.kind_set ? "Set by hand" : "From the product's name"}>
+                    {manage ? <select className={`nx-type is-${p.kind}`} value={p.kind} onChange={(e) => setProductType(p.key, e.target.value)} title={p.kind_set ? "Set by hand" : "From the product's name"}>
                       <option value="beverage">Beverage</option>
                       <option value="snack">Snack</option>
-                    </select>
+                    </select> : <span className={`nx-type is-${p.kind}`}>{p.kind === "beverage" ? "Beverage" : "Snack"}</span>}
                   </td>
                   <td className="is-num">{p.price ? num(p.price) : "—"}</td>
                   <td className="is-num">{num(p.units)}</td>
@@ -1022,7 +1026,7 @@ export default function NutanixDashboard({ token, onExpired }) {
         </div>
       </section>
 
-      {data?.uploads?.length > 0 && <p className="nx-uploads">
+      {manage && data?.uploads?.length > 0 && <p className="nx-uploads">
         Last upload: {data.uploads[0].report === "sales_by_location" ? "Sales By Location (Days)" : data.uploads[0].report === "sales_by_product" ? "Sales By Product" : data.uploads[0].report === "sales_by_machine" ? "Sales By Machine" : "Transactions"} · {hideNames(data.uploads[0].file_name) || "report"} ({data.uploads[0].day_from === data.uploads[0].day_to ? dateLabel(data.uploads[0].day_from) : `${dateLabel(data.uploads[0].day_from)} – ${dateLabel(data.uploads[0].day_to)}`}) by {hideNames(data.uploads[0].uploaded_by) || "—"}, {new Date(data.uploads[0].uploaded_at).toLocaleString("en-IN")}
         {data.range.last && <> · Day-by-day sales up to {dateLabel(data.range.last)}</>}
         {data.range.totals_last && <> · Machine totals up to {dateLabel(data.range.totals_last)}</>}
