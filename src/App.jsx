@@ -2222,13 +2222,6 @@ export default function App() {
       <main className={`main-content ${activeChat ? "chat-open" : ""} ${view === "internal-chat" && !isMobile ? "is-chat-view" : ""}`}>
         <Suspense fallback={<div className="page-loading" role="status"><span />Loading…</div>}>
 
-        {/mihika/i.test(currentUserName || "") && <>
-          {/* Mihika's dashboard: hearts floating up the screen (never block clicks) and a big message. */}
-          <div className="love-hearts" aria-hidden="true">
-            {Array.from({ length: 28 }, (_, i) => <span key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `-${(i * 0.9) % 12}s`, animationDuration: `${9 + (i % 6)}s`, fontSize: `${16 + ((i * 7) % 22)}px` }}>{["💖", "💕", "❤️", "💗", "💘", "💞", "🩷"][i % 7]}</span>)}
-          </div>
-          <div className="love-banner" role="note"><span className="love-beat">💖</span> Your Boboo loves you so muchhhhhhh <span className="love-beat">💖</span></div>
-        </>}
         {myAccess.readOnly && <div className="readonly-banner">👀 View-only access: you can look around, but changes are turned off for your account.</div>}
 
         {/* ── PAGE HEADER ─────────────────────────────────────────────────── */}
