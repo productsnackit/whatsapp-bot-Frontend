@@ -141,12 +141,14 @@ export default function NutanixDashboard({ token, onExpired }) {
   }, [headers, range.from, range.to, onExpired]);
   useEffect(() => { const timer = setTimeout(load, 0); return () => clearTimeout(timer); }, [load]);
   useEffect(() => { API.get("/nutanix/mail", { headers }).then((r) => setMail(r.data)).catch(() => {}); }, [headers]);
-  const checkMail = async () => {
+  const [mailFiles, setMailFiles] = useState(false);
+  const checkMail = async (retry = false) => {
     setMailBusy(true);
     setError("");
     setNotice("");
     try {
-      const r = (await API.post("/nutanix/mail/check", {}, { headers, timeout: 180000 })).data;
+      const r = (await API.post(retry ? "/nutanix/mail/retry" : "/nutanix/mail/check", {}, { headers, timeout: 180000 })).data;
+      if (r.errors?.length) setMailFiles(true);
       setMail(r.status);
       const names = { sales_by_product: "Sales By Product", sales_by_machine: "Sales By Machine" };
       setNotice(r.imported.length
@@ -448,7 +450,21 @@ export default function NutanixDashboard({ token, onExpired }) {
         <span>📧 {mail.configured
           ? <>Reports from email <b>{mail.address}</b>{mail.last_check ? ` · checked ${new Date(mail.last_check).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : " · not checked yet"}{mail.files?.[0] ? ` · last: ${hideNames(mail.files[0].file_name)}${mail.files[0].status === "failed" ? " (couldn't read)" : ""}` : ""}{mail.last_error ? <b className="nx-mail-err"> · {mail.last_error}</b> : null}</>
           : <>Email not connected yet: the daily report emails will load here by themselves once the Gmail app password is set on Render.</>}</span>
-        {mail.configured && <button type="button" className="nx-dl" onClick={checkMail} disabled={mailBusy}>{mailBusy ? "Checking…" : "Check email now"}</button>}
+        {mail.configured && <span className="nx-mail-actions">
+          {mail.files?.length > 0 && <button type="button" className="nx-dl" onClick={() => setMailFiles((v) => !v)}>{mailFiles ? "Hide files" : `Files (${mail.files.length})`}</button>}
+          {mail.files?.some((f) => f.status !== "imported") && <button type="button" className="nx-dl" onClick={() => checkMail(true)} disabled={mailBusy}>Try again</button>}
+          <button type="button" className="nx-dl" onClick={() => checkMail(false)} disabled={mailBusy}>{mailBusy ? "Checking…" : "Check email now"}</button>
+        </span>}
+        {mailFiles && mail.files?.length > 0 && <ul className="nx-mail-files">
+          {mail.files.map((f, i) => (
+            <li key={i} className={`is-${f.status}`}>
+              <b>{f.status === "imported" ? "✅ Loaded" : f.status === "not_report" ? "➖ Not a sales report" : "⚠ Couldn't read"}</b>
+              <span>{hideNames(f.file_name)}{f.mail_at ? ` · email of ${new Date(f.mail_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}</span>
+              {f.status === "imported" && f.result && <small>{[].concat(f.result).map((r) => `${r.day_from === r.day_to ? dateLabel(r.day_from) : `${dateLabel(r.day_from)} – ${dateLabel(r.day_to)}`} · ${num(r.sold)} items`).join(" · ")}</small>}
+              {f.error && <small className="nx-mail-why">{hideNames(f.error)}</small>}
+            </li>
+          ))}
+        </ul>}
       </div>}
       {error && <div className="nx-alert is-error">{error}</div>}
       {notice && <div className="nx-alert">{notice}</div>}

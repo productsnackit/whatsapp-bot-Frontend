@@ -7274,3 +7274,12 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 .nx-mail.is-on b { color: var(--nx-gold); }
 .nx-mail.is-bad { border-style: solid; border-color: rgba(231, 111, 81, 0.5); }
 .nx-mail .nx-mail-err { color: #f0a08a; }
+.nx-mail-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.nx-mail-files { flex-basis: 100%; list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.nx-mail-files li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.03); border-left: 3px solid var(--nx-line); }
+.nx-mail-files li.is-imported { border-left-color: #5bbf7a; }
+.nx-mail-files li.is-failed { border-left-color: #e76f51; }
+.nx-mail-files li.is-not_report { border-left-color: #8a7440; }
+.nx-mail-files li b { font-size: 12px; color: var(--nx-ivory); }
+.nx-mail-files li small { color: var(--nx-muted); word-break: break-word; }
+.nx-mail-files .nx-mail-why { color: #f0b9a8; }
