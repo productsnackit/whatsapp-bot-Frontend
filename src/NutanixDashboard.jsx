@@ -153,7 +153,7 @@ export default function NutanixDashboard({ token, onExpired }) {
       const names = { sales_by_product: "Sales By Product", sales_by_machine: "Sales By Machine" };
       setNotice(r.imported.length
         ? `📧 Loaded from email: ${r.imported.map((f) => `${names[f.report] || "Transactions"} ${f.day_from === f.day_to ? dateLabel(f.day_from) : `${dateLabel(f.day_from)} – ${dateLabel(f.day_to)}`}`).join(" · ")}${r.errors.length ? ` · ${r.errors.length} file(s) couldn't be read` : ""}`
-        : `📧 No new reports in the email${r.errors.length ? ` (${r.errors.length} file(s) couldn't be read)` : ""}.`);
+        : `📧 No new reports in the email${r.errors.length ? ` (${r.errors.length} file(s) couldn't be read)` : ""}${r.duplicates ? ` · ${r.duplicates} repeated file(s) skipped` : ""}.`);
       if (r.imported.length) load();
     } catch (err) {
       setError(err.response?.data?.error || "Could not check the email");
@@ -448,7 +448,7 @@ export default function NutanixDashboard({ token, onExpired }) {
 
       {mail && <div className={`nx-mail ${mail.configured ? (mail.last_error ? "is-bad" : "is-on") : ""}`}>
         <span>📧 {mail.configured
-          ? <>Reports from email <b>{mail.address}</b>{mail.last_check ? ` · checked ${new Date(mail.last_check).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : " · not checked yet"}{mail.files?.[0] ? ` · last: ${hideNames(mail.files[0].file_name)}${mail.files[0].status === "failed" ? " (couldn't read)" : ""}` : ""}{mail.last_error ? <b className="nx-mail-err"> · {mail.last_error}</b> : null}</>
+          ? <>Reports from email <b>{mail.address}</b>{mail.last_check ? ` · checked ${new Date(mail.last_check).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : " · not checked yet"}{mail.files?.[0] ? ` · last: ${hideNames(mail.files[0].file_name)}${mail.files[0].status === "failed" ? " (couldn't read)" : ""}` : ""}{mail.duplicates ? ` · ${mail.duplicates} repeated file${mail.duplicates === 1 ? "" : "s"} skipped this week` : ""}{mail.last_error ? <b className="nx-mail-err"> · {mail.last_error}</b> : null}</>
           : <>Email not connected yet: the daily report emails will load here by themselves once the Gmail app password is set on Render.</>}</span>
         {mail.configured && <span className="nx-mail-actions">
           {mail.files?.length > 0 && <button type="button" className="nx-dl" onClick={() => setMailFiles((v) => !v)}>{mailFiles ? "Hide files" : `Files (${mail.files.length})`}</button>}
