@@ -120,6 +120,7 @@ export default function NutanixDashboard({ token, onExpired }) {
   const [topBy, setTopBy] = useState("day");
   const [topMeasure, setTopMeasure] = useState("sales");
   const [peakMeasure, setPeakMeasure] = useState("sales");
+  const [checkAll, setCheckAll] = useState(false);
   const fileInput = useRef(null);
   // The report emails (Gmail): status and "Check email now".
   const [mail, setMail] = useState(null);
@@ -150,7 +151,7 @@ export default function NutanixDashboard({ token, onExpired }) {
       const r = (await API.post(retry ? "/nutanix/mail/retry" : "/nutanix/mail/check", {}, { headers, timeout: 180000 })).data;
       if (r.errors?.length) setMailFiles(true);
       setMail(r.status);
-      const names = { sales_by_product: "Sales By Product", sales_by_machine: "Sales By Machine" };
+      const names = { sales_by_product: "Sales By Product", sales_by_machine: "Sales By Machine", sales_by_location: "Sales By Location (Days)" };
       setNotice(r.imported.length
         ? `📧 Loaded from email: ${r.imported.map((f) => `${names[f.report] || "Transactions"} ${f.day_from === f.day_to ? dateLabel(f.day_from) : `${dateLabel(f.day_from)} – ${dateLabel(f.day_to)}`}`).join(" · ")}${r.errors.length ? ` · ${r.errors.length} file(s) couldn't be read` : ""}`
         : `📧 No new reports in the email${r.errors.length ? ` (${r.errors.length} file(s) couldn't be read)` : ""}${r.duplicates ? ` · ${r.duplicates} repeated file(s) skipped` : ""}.`);
@@ -181,7 +182,9 @@ export default function NutanixDashboard({ token, onExpired }) {
         });
         const result = (await API.post("/nutanix/upload", { file: { name: file.name, data: data64, gzip } }, { headers, timeout: 180000 })).data;
         const when = result.day_from === result.day_to ? dateLabel(result.day_from) : `${dateLabel(result.day_from)} – ${dateLabel(result.day_to)}`;
-        done.push(result.report === "sales_by_product"
+        done.push(result.report === "sales_by_location"
+          ? `Sales By Location (Days), ${when}: ${inr(result.sales)} · ${num(result.locations)} locations — see “Check against the daily summary report”`
+          : result.report === "sales_by_product"
           ? `Sales By Product, ${when}: ${inr(result.sales)} · ${num(result.sold)} items · ${num(result.products)} products`
           : result.report === "sales_by_machine"
           ? `Sales By Machine, ${when}: ${inr(result.sales)} · ${num(result.sold)} items · ${result.machines} machines`
@@ -284,6 +287,13 @@ export default function NutanixDashboard({ token, onExpired }) {
   };
 
 
+  // ---------- Check against the daily summary report ----------
+  const check = data?.check;
+  const placeName = (l) => (/^not mentioned/i.test(l) ? "Location not set" : l);
+  const badDays = (check?.days || []).filter((d) => Math.abs(d.diff) >= 1);
+  const checkRows = checkAll ? check?.days || [] : badDays;
+  const checkNote = (d) => (Math.abs(d.diff) < 1 ? "Matches" : !d.ours && d.report ? "Sales for this day not uploaded" : d.ours > d.report ? "Dashboard higher" : "Dashboard lower — some sales missing");
+
   // ---------- Excel: one sheet per card ----------
   const [dlBusy, setDlBusy] = useState("");
   const rangeText = data ? (data.range.from === data.range.to ? dateLabel(data.range.from) : `${dateLabel(data.range.from)} – ${dateLabel(data.range.to)}`) : "";
@@ -303,6 +313,12 @@ export default function NutanixDashboard({ token, onExpired }) {
     total: list.length ? ["Total", ...cols.map((c) => list.reduce((a, x) => a + (valueOf(x)[c] || 0), 0)), list.reduce((a, x) => a + cols.reduce((b, c) => b + (valueOf(x)[c] || 0), 0), 0)] : null,
   });
   const SHEETS = {
+    check: () => check && ({
+      name: "Check vs summary", title: "Check against the daily summary report", note: noteFor(`report ${dateLabel(check.from)} – ${dateLabel(check.to)}`),
+      columns: [C("Date", "date"), C("Day"), ...check.locations.map((l) => C(`Report · ${placeName(l)}`, "money")), C("Report total (₹)", "money"), C("Dashboard (₹)", "money"), C("Difference (₹)", "money"), C("Note", "text", 34)],
+      rows: check.days.map((d) => [d.date, WEEKDAYS[weekdayOf(d.date)], ...check.locations.map((l) => d.locations[l] || 0), d.report, d.ours, d.diff, checkNote(d)]),
+      total: ["Total", "", ...check.locations.map((l) => check.days.reduce((x, d) => x + (d.locations[l] || 0), 0)), check.report, check.ours, check.ours - check.report, ""],
+    }),
     summary: () => ({
       name: "Summary", title: "Nutanix — Summary", note: noteFor(),
       columns: [C("Measure", "text", 28), C("Value", "text", 18)],
@@ -545,6 +561,43 @@ export default function NutanixDashboard({ token, onExpired }) {
         {chartView === "month" && <p className="nx-note">The 12 months up to {data ? dateLabel(data.range.to) : "…"}.</p>}
         {totalsNote && <p className="nx-note">{totalsNote}</p>}
       </section>
+
+      {check && <section className="nx-card nx-check">
+        <header className="nx-card-head nx-sbp-head">
+          <h3>Check against the daily summary report <small>{dateLabel(check.from)} – {dateLabel(check.to)}</small></h3>
+          <div className="nx-sbp-tools">
+            {badDays.length > 0 && <div className="nx-pills is-small">
+              <button type="button" className={!checkAll ? "is-on" : ""} onClick={() => setCheckAll(false)}>Days not matching</button>
+              <button type="button" className={checkAll ? "is-on" : ""} onClick={() => setCheckAll(true)}>All days</button>
+            </div>}
+            {dl("check", "check against summary report")}
+          </div>
+        </header>
+        <div className="nx-check-sum">
+          <div><span>Summary report</span><b>{inr(check.report, 2)}</b></div>
+          <div><span>Dashboard</span><b>{inr(check.ours, 2)}</b></div>
+          <div className={Math.abs(check.ours - check.report) < 1 ? "is-ok" : "is-bad"}><span>Difference</span><b>{check.ours - check.report > 0 ? "+" : check.ours - check.report < 0 ? "−" : ""}{inr(Math.abs(check.ours - check.report), 2)}</b></div>
+          <div className={badDays.length ? "is-bad" : "is-ok"}><span>Days</span><b>{badDays.length ? `⚠ ${badDays.length} of ${check.days.length} don’t match` : `✅ All ${check.days.length} match`}</b></div>
+        </div>
+        {checkRows.length > 0 && <div className="nx-table-wrap is-wide">
+          <table className="nx-table">
+            <thead><tr><th>Date</th>{check.locations.map((l) => <th key={l} className="is-num">{placeName(l)}</th>)}<th className="is-num">Report total</th><th className="is-num">Dashboard</th><th className="is-num">Difference</th><th>Note</th></tr></thead>
+            <tbody>
+              {checkRows.map((d) => (
+                <tr key={d.date} className={Math.abs(d.diff) >= 1 ? "is-off" : ""}>
+                  <td><b>{shortDay(d.date)}</b> <small className="nx-muted">{WEEKDAYS[weekdayOf(d.date)]}</small></td>
+                  {check.locations.map((l) => <td key={l} className="is-num">{num(Math.round(d.locations[l] || 0))}</td>)}
+                  <td className="is-num"><b>{num(Math.round(d.report))}</b></td>
+                  <td className="is-num">{num(Math.round(d.ours))}</td>
+                  <td className="is-num"><b className={Math.abs(d.diff) >= 1 ? "nx-off" : "nx-green"}>{d.diff > 0 ? "+" : d.diff < 0 ? "−" : ""}{num(Math.abs(Math.round(d.diff)))}</b></td>
+                  <td>{checkNote(d)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>}
+        <p className="nx-note">The summary report is the day totals sent with the reports (Sales By Location (Days)). Days that say “not uploaded” need that day’s Transactions Log — upload it or let the email bring it.</p>
+      </section>}
 
       <div className="nx-row is-two">
         <section className="nx-card">
@@ -952,7 +1005,7 @@ export default function NutanixDashboard({ token, onExpired }) {
       </section>
 
       {data?.uploads?.length > 0 && <p className="nx-uploads">
-        Last upload: {data.uploads[0].report === "sales_by_product" ? "Sales By Product" : data.uploads[0].report === "sales_by_machine" ? "Sales By Machine" : "Transactions"} · {hideNames(data.uploads[0].file_name) || "report"} ({data.uploads[0].day_from === data.uploads[0].day_to ? dateLabel(data.uploads[0].day_from) : `${dateLabel(data.uploads[0].day_from)} – ${dateLabel(data.uploads[0].day_to)}`}) by {hideNames(data.uploads[0].uploaded_by) || "—"}, {new Date(data.uploads[0].uploaded_at).toLocaleString("en-IN")}
+        Last upload: {data.uploads[0].report === "sales_by_location" ? "Sales By Location (Days)" : data.uploads[0].report === "sales_by_product" ? "Sales By Product" : data.uploads[0].report === "sales_by_machine" ? "Sales By Machine" : "Transactions"} · {hideNames(data.uploads[0].file_name) || "report"} ({data.uploads[0].day_from === data.uploads[0].day_to ? dateLabel(data.uploads[0].day_from) : `${dateLabel(data.uploads[0].day_from)} – ${dateLabel(data.uploads[0].day_to)}`}) by {hideNames(data.uploads[0].uploaded_by) || "—"}, {new Date(data.uploads[0].uploaded_at).toLocaleString("en-IN")}
         {data.range.last && <> · Day-by-day sales up to {dateLabel(data.range.last)}</>}
         {data.range.totals_last && <> · Machine totals up to {dateLabel(data.range.totals_last)}</>}
       </p>}

@@ -7283,3 +7283,14 @@ body.gt-kiosk-on input, body.gt-kiosk-on select { user-select: text; -webkit-use
 .nx-mail-files li b { font-size: 12px; color: var(--nx-ivory); }
 .nx-mail-files li small { color: var(--nx-muted); word-break: break-word; }
 .nx-mail-files .nx-mail-why { color: #f0b9a8; }
+/* Nutanix · check against the daily summary report */
+.nx-check-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.nx-check-sum > div { padding: 12px 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--nx-line); display: grid; gap: 4px; }
+.nx-check-sum span { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--nx-muted); }
+.nx-check-sum b { font-size: 18px; color: var(--nx-ivory); }
+.nx-check-sum .is-ok { border-color: rgba(91, 191, 122, 0.45); }
+.nx-check-sum .is-ok b { color: #7fd69a; }
+.nx-check-sum .is-bad { border-color: rgba(231, 111, 81, 0.5); }
+.nx-check-sum .is-bad b { color: #f0a08a; }
+.nx-check tr.is-off td { background: rgba(231, 111, 81, 0.06); }
+.nx-off { color: #f0a08a; }
